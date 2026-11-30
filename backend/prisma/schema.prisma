@@ -120,6 +120,7 @@ model User {
   messages      Message[]
   pollResponses PollResponse[]
   notifications Notification[]
+  pushSubscriptions PushSubscription[]
   upToRsvps     UpToRsvp[]
   rulesAgreement DropRulesAgreement?
   challenge     CampusVerificationChallenge?
@@ -503,4 +504,22 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// WO-14: one row per browser a user has turned notifications on in. The
+/// endpoint is the push service URL the browser handed out; it is unique, so a
+/// browser that switches accounts moves its subscription rather than
+/// duplicating it. Deleted when the user turns notifications off, when the push
+/// service reports it gone (404/410), or with the user.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique @db.VarChar(2048)
+  p256dh    String   @db.VarChar(255)
+  auth      String   @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

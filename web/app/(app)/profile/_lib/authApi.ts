@@ -7,11 +7,14 @@ import type {
   AuthResponse,
   ConfirmCodeRequest,
   ConfirmCodeResponse,
+  DeleteAccountRequest,
+  Me,
   SendCodeRequest,
   SendCodeResponse,
   SignInRequest,
   SignUpRequest,
   SwitchAccountRequest,
+  UpdateProfileRequest,
 } from "@upto/contracts";
 import { call } from "../../create/_shared/api";
 
@@ -24,3 +27,17 @@ export const confirmCode = (body: ConfirmCodeRequest): Promise<ApiResponse<Confi
 
 /** The contract doesn't declare this response yet; AuthResponse is assumed. */
 export const switchAccount = (body: SwitchAccountRequest) => call<AuthResponse>("switchAccount", { body });
+
+/** GET /auth/me, unwrapped to the user. A 401 means signed out. */
+export async function currentUser(): Promise<ApiResponse<Me>> {
+  const res = await call<AuthResponse>("me");
+  return res.ok ? { ok: true, data: res.data.user } : res;
+}
+
+/** PATCH /auth/me (WO-21): display name and avatar seed only. */
+export const updateProfile = (body: UpdateProfileRequest) => call<AuthResponse>("updateMe", { body });
+
+/** POST /auth/delete (WO-16): permanent; the server also ends the session. */
+export const deleteAccount = (body: DeleteAccountRequest) => call<null>("deleteAccount", { body });
+
+export const signOut = () => call<null>("signOut");

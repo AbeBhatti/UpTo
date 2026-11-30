@@ -2,6 +2,7 @@ import { ROUTES } from "@upto/contracts";
 import { Router, type Request, type Response } from "express";
 import {
   SESSION_TTL_MS,
+  deleteAccount,
   googleSignIn,
   me,
   readSession,
@@ -9,6 +10,7 @@ import {
   signOut,
   signSession,
   signUp,
+  updateMe,
   type AuthDeps,
   type Reply,
 } from "../controllers/auth.controller.js";
@@ -76,6 +78,17 @@ export function authRouter(deps: AuthDeps): Router {
 
   router.get(pathOf(ROUTES.me), async (request, response) => {
     send(response, await me(deps, currentUserId(request, deps.now())));
+  });
+
+  router.patch(pathOf(ROUTES.updateMe), async (request, response) => {
+    send(response, await updateMe(deps, currentUserId(request, deps.now()), request.body));
+  });
+
+  router.post(pathOf(ROUTES.deleteAccount), async (request, response) => {
+    const reply = await deleteAccount(deps, currentUserId(request, deps.now()), request.body);
+    // The account is gone; so is the session that named it.
+    if (reply.body.ok) endSession(response);
+    send(response, reply);
   });
 
   router.post(pathOf(ROUTES.signOut), (_request, response) => {

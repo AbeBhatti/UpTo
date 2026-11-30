@@ -1,0 +1,111 @@
+/* Profile screen (WO-16, WO-21). Tokens only: no hex, no raw pixels. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--up-space-section-gap);
+  width: 100%;
+  max-width: var(--up-size-readable-width);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--up-space-s16);
+  min-width: 0;
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s4);
+  min-width: 0;
+}
+
+.identityName {
+  margin: 0;
+  font-size: var(--up-type-title1-size);
+  font-weight: var(--up-type-title1-weight);
+  letter-spacing: var(--up-type-title1-tracking);
+  overflow-wrap: anywhere;
+}
+
+.identityMeta {
+  margin: 0;
+  font-size: var(--up-type-body-size);
+  color: var(--up-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--up-size-cta);
+  block-size: var(--up-size-cta);
+  border-radius: var(--up-radius-pill);
+  color: var(--up-on-primary);
+  font-size: var(--up-type-headline-size);
+  font-weight: var(--up-type-headline-weight);
+}
+
+.avatarSmall {
+  inline-size: var(--up-size-avatar-header);
+  block-size: var(--up-size-avatar-header);
+  font-size: var(--up-type-body-size);
+}
+
+.tone_food { background: var(--up-cat-food-accent); }
+.tone_clubs { background: var(--up-cat-clubs-accent); }
+.tone_trips { background: var(--up-cat-trips-accent); }
+.tone_tabling { background: var(--up-cat-tabling-accent); }
+.tone_career { background: var(--up-cat-career-accent); }
+.tone_study { background: var(--up-cat-study-accent); }
+
+.seedRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--up-space-s12);
+}
+
+.seedRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--up-type-headline-size);
+  font-weight: var(--up-type-headline-weight);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--up-space-s16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--up-type-body-size);
+}
+
+.links a {
+  color: var(--up-primary-text);
+  text-underline-offset: var(--up-space-s4);
+}
+
+.danger {
+  border-color: var(--up-danger);
+  color: var(--up-danger);
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: var(--up-space-s24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s4);
+  font-size: var(--up-type-body-size);
+  color: var(--up-text-secondary);
+}
