@@ -10,8 +10,6 @@ import {
   CreateIcon,
   DiscoverIcon,
   HomeIcon,
-  MapIcon,
-  NotificationsIcon,
   ProfileIcon,
 } from './icons';
 
@@ -20,14 +18,14 @@ type AppShellProps = { children: React.ReactNode };
 const primaryLinks = [
   { label: 'Home', href: '/home', Icon: HomeIcon },
   { label: 'Discover', href: '/discover', Icon: DiscoverIcon },
-  { label: 'Map', href: '/map', Icon: MapIcon },
   { label: 'Chat', href: '/chat', Icon: ChatIcon },
   { label: 'Profile', href: '/profile', Icon: ProfileIcon },
 ];
 
-const utilityLinks = [
-  { label: 'Notifications', href: '/notifications', Icon: NotificationsIcon },
-];
+// Map and Notifications are left out until they work (WO-13, WO-14 put them
+// back): a nav that offers six things and delivers four reads worse than one
+// that offers four. Their pages and routes stay in place for that.
+const utilityLinks: typeof primaryLinks = [];
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
