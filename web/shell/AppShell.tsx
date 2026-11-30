@@ -18,14 +18,31 @@ type AppShellProps = { children: React.ReactNode };
 const primaryLinks = [
   { label: 'Home', href: '/home', Icon: HomeIcon },
   { label: 'Discover', href: '/discover', Icon: DiscoverIcon },
+  { label: 'Map', href: '/map', Icon: MapIcon },
   { label: 'Chat', href: '/chat', Icon: ChatIcon },
   { label: 'Profile', href: '/profile', Icon: ProfileIcon },
 ];
 
-// Map and Notifications are left out until they work (WO-13, WO-14 put them
-// back): a nav that offers six things and delivers four reads worse than one
-// that offers four. Their pages and routes stay in place for that.
+// Notifications stay out until WO-14; Map is available now that its screen works.
 const utilityLinks: typeof primaryLinks = [];
+
+function MapIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />
+      <path d="M9 3v15M15 6v15" />
+    </svg>
+  );
+}
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
