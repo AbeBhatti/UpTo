@@ -41,17 +41,6 @@ function dateHeadline(value: string) {
   }).format(new Date(value));
 }
 
-function CampusIcon({ name }: { name: string }) {
-  const paths: Record<string, React.ReactNode> = {
-    dining: <><path d="M5 3v7" /><path d="M8 3v7" /><path d="M5 7h3" /><path d="M6.5 10v11" /><path d="M17 3v18" /><path d="M17 3c3 2 3 6 0 8" /></>,
-    gym: <><path d="m3 9 6 6" /><path d="m5 7 4-4 8 8-4 4" /><path d="m15 17 4-4" /><path d="m17 19 4-4" /></>,
-    athletics: <><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4v2a4 4 0 0 0 4 4" /><path d="M17 6h3v2a4 4 0 0 1-4 4" /><path d="M12 14v5" /><path d="M8 21h8" /></>,
-    safety: <><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z" /></>,
-  };
-
-  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">{paths[name]}</svg>;
-}
-
 function LaterCard({ event }: { event: CampusEvent }) {
   return (
     <article className={styles.laterCard}>
@@ -94,7 +83,7 @@ export default async function HomePage() {
       </div>
     );
   }
-  const { rightNow, laterToday, thisWeek, now, campusRail } = data;
+  const { rightNow, laterToday, thisWeek, now } = data;
 
   const leftWeek = thisWeek.filter((_, index) => index % 2 === 0);
   const rightWeek = thisWeek.filter((_, index) => index % 2 === 1);
@@ -132,24 +121,6 @@ export default async function HomePage() {
             </section>
           </div>
 
-          <aside className={styles.campusRail} aria-label="On campus">
-            <SectionHeader title="On campus" />
-            <ul className={styles.campusList}>
-              {campusRail.map((item) => (
-                <li key={item.key}>
-                  <div className={styles.campusLink}>
-                    <span className={styles.iconTile}><CampusIcon name={item.key} /></span>
-                    <span className={styles.campusCopy}>
-                      <span className={styles.campusTitle}>{item.title}</span>
-                      <span className={styles.campusSubtitle}>{item.subtitle}</span>
-                    </span>
-                    <span className={styles.campusStatus}>{item.status}</span>
-                    <span className={styles.chevron} aria-hidden="true">›</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </aside>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import type { ApiResponse, CampusEvent, ListEventsQuery, ListEventsResponse } from "@upto/contracts";
-import { CAMPUS_RAIL, EVENTS, EVENT_COUNTS, NOW } from "@upto/fixtures";
+import { EVENTS, EVENT_COUNTS, NOW } from "@upto/fixtures";
 import { USE_FIXTURES, apiBaseUrl } from "./dataSource";
 
 /** Home's three sections, each exactly one of the server's event windows. */
@@ -8,7 +8,6 @@ export interface HomeData {
   laterToday: CampusEvent[];
   thisWeek: CampusEvent[];
   now: string;
-  campusRail: typeof CAMPUS_RAIL;
 }
 
 export interface DiscoverData {
@@ -177,7 +176,7 @@ function fixtureSections(events: CampusEvent[], now: string) {
  */
 export async function getHomeData(options: { cookie?: string } = {}): Promise<HomeData> {
   if (USE_FIXTURES) {
-    return { ...fixtureSections(EVENTS, NOW), now: NOW, campusRail: CAMPUS_RAIL };
+    return { ...fixtureSections(EVENTS, NOW), now: NOW };
   }
 
   const [rightNow, laterToday, thisWeek] = await Promise.all(
@@ -188,6 +187,5 @@ export async function getHomeData(options: { cookie?: string } = {}): Promise<Ho
     laterToday: laterToday.events,
     thisWeek: thisWeek.events,
     now: new Date().toISOString(),
-    campusRail: CAMPUS_RAIL,
   };
 }

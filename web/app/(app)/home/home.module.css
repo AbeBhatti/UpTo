@@ -28,7 +28,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--up-space-section-gap);
   align-items: start;
 }
