@@ -55,10 +55,19 @@ export async function listEvents(
 ): Promise<Reply<ListEventsResponse>> {
   const parsed = listEventsQuerySchema.safeParse(query ?? {});
   if (!parsed.success) return invalid(parsed.error);
-  const { when, category, filter, limit, cursor = 0 } = parsed.data;
+  const { when, category, filter, q, limit, cursor = 0 } = parsed.data;
 
   const now = deps.now();
-  const scope = { AND: [APPROVED, windowWhere(when, now), category ? { category } : {}] };
+  const search = q
+    ? {
+        OR: [
+          { title: { contains: q, mode: "insensitive" } },
+          { location: { contains: q, mode: "insensitive" } },
+          { organizer: { contains: q, mode: "insensitive" } },
+        ],
+      }
+    : {};
+  const scope = { AND: [APPROVED, windowWhere(when, now), category ? { category } : {}, search] };
   const shown = filter && SHOW_ME[filter] ? { AND: [scope, { category: SHOW_ME[filter] }] } : scope;
 
   // The page and the five SHOW ME counts are independent, so they run

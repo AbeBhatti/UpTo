@@ -21,6 +21,7 @@ interface DiscoverViewProps {
   error: string;
   when: DiscoverWhen;
   filter: ShowFilter;
+  q: string;
   initialEventId: string;
 }
 
@@ -93,13 +94,14 @@ function eventCount(count: number) {
   return `${count} ${count === 1 ? 'event' : 'events'}`;
 }
 
-function queryHref(when: DiscoverWhen, filter: ShowFilter, eventId?: string) {
+function queryHref(when: DiscoverWhen, filter: ShowFilter, eventId?: string, q?: string) {
   const query = new URLSearchParams(when === 'upcoming' ? { show: filter } : { when, show: filter });
   if (eventId) query.set('event', eventId);
+  if (q?.trim()) query.set('q', q.trim());
   return `/discover?${query.toString()}`;
 }
 
-export function DiscoverView({ events: initialEvents, now: initialNow, counts: initialCounts, total: initialTotal, nextCursor: initialNextCursor, error: initialError, when, filter, initialEventId }: DiscoverViewProps) {
+export function DiscoverView({ events: initialEvents, now: initialNow, counts: initialCounts, total: initialTotal, nextCursor: initialNextCursor, error: initialError, when, filter, q: initialQ, initialEventId }: DiscoverViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState(initialEventId);
@@ -111,6 +113,7 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [error, setError] = useState(initialError);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [searchValue, setSearchValue] = useState(initialQ);
   const selectedEvent = events.find((event) => event.id === selectedId) ?? events[0];
 
   useEffect(() => {
@@ -126,12 +129,22 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
     setError('');
     setSelectedId(initialEventId);
   }, [initialCounts, initialError, initialEvents, initialEventId, initialNextCursor, initialNow, initialTotal]);
+  useEffect(() => setSearchValue(initialQ), [initialQ]);
+  useEffect(() => {
+    const normalized = searchValue.trim();
+    if (normalized === initialQ) return;
+    const timeout = window.setTimeout(() => {
+      setMobileDetailOpen(false);
+      router.replace(queryHref(when, filter, undefined, normalized), { scroll: false });
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [filter, initialQ, router, searchValue, when]);
   useEffect(() => {
     const currentEvent = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('event');
     if (initialEventId && currentEvent !== initialEventId) {
-      router.replace(queryHref(when, filter, initialEventId), { scroll: false });
+      router.replace(queryHref(when, filter, initialEventId, initialQ), { scroll: false });
     }
-  }, [filter, initialEventId, router, when]);
+  }, [filter, initialEventId, initialQ, router, when]);
 
   const groups = useMemo(() => {
     const sorted = [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -148,18 +161,18 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
   function chooseEvent(event: CampusEvent) {
     setSelectedId(event.id);
     setMobileDetailOpen(true);
-    router.push(queryHref(when, filter, event.id), { scroll: false });
+    router.push(queryHref(when, filter, event.id, searchValue), { scroll: false });
   }
 
   function changeFilters(nextWhen: DiscoverWhen, nextFilter: ShowFilter) {
     setMobileDetailOpen(false);
     setError('');
-    startTransition(() => router.push(queryHref(nextWhen, nextFilter), { scroll: false }));
+    startTransition(() => router.push(queryHref(nextWhen, nextFilter, undefined, searchValue), { scroll: false }));
   }
 
   function backToList() {
     setMobileDetailOpen(false);
-    router.replace(queryHref(when, filter, selectedEvent?.id), { scroll: false });
+    router.replace(queryHref(when, filter, selectedEvent?.id, searchValue), { scroll: false });
   }
 
   async function showMore() {
@@ -167,7 +180,7 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
     setLoadingMore(true);
     setError('');
     try {
-      const page = await getDiscoverData({ when: when === 'upcoming' ? undefined : when, filter, limit: 50 }, { cursor: nextCursor });
+      const page = await getDiscoverData({ when: when === 'upcoming' ? undefined : when, filter, q: searchValue.trim() || undefined, limit: 50 }, { cursor: nextCursor });
       setEvents((current) => [...current, ...page.events]);
       setNextCursor(page.nextCursor);
       setNow(page.now);
@@ -238,6 +251,18 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
       <main className={styles.listColumn}>
         <header className={styles.listHeader}>
           <SectionHeader title="Discover" />
+          <div className={styles.searchBox}>
+            <input
+              aria-label="Search events"
+              className={styles.searchInput}
+              type="search"
+              placeholder="Search events"
+              maxLength={100}
+              value={searchValue}
+              onChange={(event) => setSearchValue(event.target.value)}
+            />
+            {searchValue ? <button className={styles.clearSearchButton} type="button" onClick={() => setSearchValue('')}>Clear</button> : null}
+          </div>
           <p className={styles.summary}>{summary}</p>
         </header>
         <div className={isPending || loadingMore ? styles.loading : ''} aria-busy={isPending || loadingMore}>
@@ -274,7 +299,10 @@ export function DiscoverView({ events: initialEvents, now: initialNow, counts: i
             ))}
           </div>
         ) : !error ? (
-          <p className={styles.empty}>No events in this view.</p>
+          <div className={styles.empty}>
+            <p>{searchValue.trim() ? `No events match “${searchValue.trim()}”` : 'No events in this view.'}</p>
+            {searchValue.trim() ? <button type="button" onClick={() => setSearchValue('')}>Clear search</button> : null}
+          </div>
         ) : null}
         {nextCursor ? <button className={styles.showMore} type="button" disabled={loadingMore || isPending} onClick={() => void showMore()}>{loadingMore ? 'Loading events…' : 'Show more events'}</button> : null}
         </div>

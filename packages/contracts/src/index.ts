@@ -209,6 +209,8 @@ export interface CampusEvent {
 export type EventWindow = "now" | "today" | "week" | "quarter" | "past";
 
 export interface ListEventsQuery {
+  /** Optional search across event title, location, and organizer. */
+  q?: string;
   when?: EventWindow;
   category?: CategoryKey;
   /** Discover's SHOW ME rail. */

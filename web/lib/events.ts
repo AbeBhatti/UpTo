@@ -1,5 +1,5 @@
 import type { ApiResponse, CampusEvent, ListEventsQuery, ListEventsResponse } from "@upto/contracts";
-import { EVENTS, EVENT_COUNTS, NOW } from "@upto/fixtures";
+import { EVENTS, NOW } from "@upto/fixtures";
 import { USE_FIXTURES, apiBaseUrl } from "./dataSource";
 
 /** Home's three sections, each exactly one of the server's event windows. */
@@ -80,6 +80,13 @@ function matchesFixtureFilter(event: CampusEvent, filter: ListEventsQuery["filte
   return event.category === categoryByFilter[filter];
 }
 
+function matchesFixtureSearch(event: CampusEvent, q: string | undefined): boolean {
+  const term = q?.trim().toLocaleLowerCase();
+  if (!term) return true;
+  return [event.title, event.location, event.organizer]
+    .some((value) => value?.toLocaleLowerCase().includes(term));
+}
+
 /**
  * Load Discover's list and filter counts. Fixture mode intentionally makes no
  * request and keeps all time calculations paired with the fixture clock.
@@ -89,13 +96,23 @@ export async function getDiscoverData(
   options: DiscoverRequestOptions = {},
 ): Promise<DiscoverData> {
   if (USE_FIXTURES) {
-    const events = EVENTS.filter((event) => event.reviewStatus === "APPROVED")
+    // Fixture mode is the only place Discover searches in memory. Production
+    // always sends q to the API so its list and counts share the server query.
+    const scoped = EVENTS.filter((event) => event.reviewStatus === "APPROVED")
       .filter((event) => isInFixtureWindow(event, query.when, NOW))
-      .filter((event) => matchesFixtureFilter(event, query.filter));
+      .filter((event) => !query.category || event.category === query.category)
+      .filter((event) => matchesFixtureSearch(event, query.q));
+    const counts = Object.fromEntries(
+      (["all", "free_food", "clubs", "active", "career"] as const).map((filter) => [
+        filter,
+        scoped.filter((event) => matchesFixtureFilter(event, filter)).length,
+      ]),
+    );
+    const events = scoped.filter((event) => matchesFixtureFilter(event, query.filter));
     return {
       events,
       now: NOW,
-      counts: EVENT_COUNTS,
+      counts,
       nextCursor: null,
     };
   }
@@ -117,6 +134,7 @@ async function fetchEvents(query: ListEventsQuery, options: DiscoverRequestOptio
   const params = new URLSearchParams();
   if (query.when) params.set("when", query.when);
   if (query.filter) params.set("filter", query.filter);
+  if (query.q?.trim()) params.set("q", query.q.trim());
   params.set("limit", String(Math.min(query.limit ?? 50, 100)));
   if (options.cursor) params.set("cursor", options.cursor);
   const suffix = params.size ? `?${params.toString()}` : "";
