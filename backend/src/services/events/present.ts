@@ -27,5 +27,8 @@ export function toCampusEvent(event: EventWithDetails, now: Date): CampusEvent {
     myStatus: mine ? (mine.status as AttendanceStatus) : null,
     timeLabel: timeLabel(event, now),
     isLiveNow: isLiveNow(event, now),
+    // Only an event with a flyer carries the key, so an event without one is
+    // byte-for-byte what fixtures/events.ts declares (the route tests check).
+    ...(event.imageUrl ? { imageUrl: event.imageUrl } : {}),
   };
 }

@@ -6,6 +6,9 @@
  *
  *   - the 12 fixture events: 3 Right Now, 2 Later today, 6 This week, and the
  *     PENDING potluck for the admin queue, with their two sources
+ *   - the real UpTo events in fixtures/upto-events.ts, at their REAL times
+ *     (never shifted, see Times below), with their flyer paths and the
+ *     calendar, Instagram and email sources they came from
  *   - the four fixture people; Abhi is a verified student, Edrick is the admin
  *   - two drops (one live, one expired) with their votes
  *   - the CSEN 174 study session Up-To, with its three-slot poll
@@ -29,6 +32,9 @@
  * shift with it. Set SEED_LITERAL=1 to keep the fixtures' own timestamps
  * instead, which reproduce the screenshots exactly but only at the fixture's
  * NOW (Sun 15 Nov 2026, 1:00 p.m. PT); any later, Home's sections are empty.
+ * The shift is for the screenshot fixtures only. UPTO_EVENTS are real events
+ * on real dates, so they are always written as they are: moving a 7:00 p.m.
+ * concert to 3:12 a.m. would make the demo's real content untrue.
  *
  * Passwords: set SEED_PASSWORD to give Abhi, Edrick, Liz and Abe a password you
  * can sign in with. Without it they are created with no password.
@@ -37,7 +43,8 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import { ADMIN, DROPS, EVENTS, ME, NOW, PEOPLE, ROOMS, UPTOS } from "@upto/fixtures";
+import type { CampusEvent } from "@upto/contracts";
+import { ADMIN, DROPS, EVENTS, ME, NOW, PEOPLE, ROOMS, UPTO_EVENTS, UPTOS } from "@upto/fixtures";
 import { hashSecret } from "../src/services/verification/hashing.js";
 import { DROPS_RULES_VERSION } from "../src/validators/drops.validator.js";
 
@@ -53,11 +60,25 @@ const at = (iso: string) => new Date(Date.parse(iso) + SHIFT_MS);
 const atOrNull = (iso: string | null) => (iso === null ? null : at(iso));
 const MINUTE = 60 * 1000;
 
-/** Feed URLs for the two sources. The fixtures carry only id, type and label. */
+/** Feed URLs for the sources. The fixtures carry only id, type and label. */
 const SOURCE_URLS: Record<string, string> = {
   src_livewhale: "https://www.scu.edu/events/",
   src_flyer: "upload://flyer",
+  src_instagram: "https://www.instagram.com/",
+  src_email: "upto://club-email",
 };
+
+type SourceType = "LIVEWHALE" | "FLYER" | "MANUAL" | "INSTAGRAM" | "EMAIL";
+
+async function upsertSource(source: NonNullable<CampusEvent["source"]>): Promise<void> {
+  const row = {
+    id: source.id,
+    type: source.type as SourceType,
+    url: SOURCE_URLS[source.id] ?? "about:blank",
+    label: source.label,
+  };
+  await prisma.eventSource.upsert({ where: { id: row.id }, create: row, update: row });
+}
 
 const POOL_SIZE = 30;
 const pool = Array.from({ length: POOL_SIZE }, (_, i) => {
@@ -104,15 +125,7 @@ async function seedRulesAgreements(): Promise<void> {
 
 async function seedEvents(): Promise<void> {
   for (const event of EVENTS) {
-    if (event.source) {
-      const source = {
-        id: event.source.id,
-        type: event.source.type as "LIVEWHALE" | "FLYER" | "MANUAL",
-        url: SOURCE_URLS[event.source.id] ?? "about:blank",
-        label: event.source.label,
-      };
-      await prisma.eventSource.upsert({ where: { id: source.id }, create: source, update: source });
-    }
+    if (event.source) await upsertSource(event.source);
 
     const row = {
       id: event.id,
@@ -143,6 +156,39 @@ async function seedEvents(): Promise<void> {
       await attend(ME.id, event.id, event.myStatus);
     }
     for (const userId of goers) await attend(userId, event.id, "GOING");
+  }
+}
+
+/**
+ * The real UpTo events, written exactly as exported: no time shift, and no
+ * attendances, because every one of them has goingCount 0 (nobody in this
+ * database has RSVP'd yet). imageUrl points at web/public/flyers/.
+ */
+async function seedUpToEvents(): Promise<void> {
+  for (const event of UPTO_EVENTS) {
+    if (event.source) await upsertSource(event.source);
+    const date = (iso: string | null) => (iso === null ? null : new Date(iso));
+    const row = {
+      id: event.id,
+      title: event.title,
+      description: event.description,
+      startsAt: new Date(event.startsAt),
+      endsAt: date(event.endsAt),
+      location: event.location,
+      lat: event.lat,
+      lng: event.lng,
+      organizer: event.organizer,
+      category: event.category,
+      imageUrl: event.imageUrl ?? null,
+      goingCount: event.goingCount,
+      reviewStatus: event.reviewStatus,
+      signupUrl: event.signup.url,
+      signupOpensAt: date(event.signup.opensAt),
+      signupClosesAt: date(event.signup.closesAt),
+      sourceId: event.source?.id ?? null,
+    };
+    if (event.goingCount !== 0) throw new Error(`${event.id} has goingCount ${event.goingCount} but no attendances to back it`);
+    await prisma.campusEvent.upsert({ where: { id: event.id }, create: row, update: row });
   }
 }
 
@@ -275,11 +321,12 @@ async function main(): Promise<void> {
   await seedUsers();
   await seedRulesAgreements();
   await seedEvents();
+  await seedUpToEvents();
   await seedDrops();
   await seedUpTos();
   await seedRooms();
   const shifted = SHIFT_MS === 0 ? "at the fixture's times" : `shifted by ${Math.round(SHIFT_MS / MINUTE)} minutes`;
-  console.log(`Seeded ${EVENTS.length} events, ${DROPS.length} drops, ${UPTOS.length} Up-To, ${ROOMS.length} room, ${PEOPLE.length + POOL_SIZE} users, ${shifted}.`);
+  console.log(`Seeded ${EVENTS.length} fixture events + ${UPTO_EVENTS.length} real UpTo events at their real times, ${DROPS.length} drops, ${UPTOS.length} Up-To, ${ROOMS.length} room, ${PEOPLE.length + POOL_SIZE} users, ${shifted}.`);
   if (!process.env.SEED_PASSWORD) console.log("SEED_PASSWORD was not set: seeded accounts have no password.");
 }
 

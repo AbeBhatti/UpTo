@@ -2,6 +2,7 @@
 
 import type { CampusEvent } from '@upto/contracts';
 import { useState } from 'react';
+import { Flyer } from './Flyer';
 import { JoinButton } from './JoinButton';
 import { useRsvp } from '@/lib/rsvp';
 import { SignupBadge } from './SignupBadge';
@@ -41,6 +42,7 @@ export function DetailPane({
   return (
     <aside className={`${styles.pane} ${mobile ? styles.mobile : ''}`} aria-label={`${event.title} details`}>
       {onBack ? <button className={styles.back} type="button" onClick={onBack}>‹ Back</button> : null}
+      <Flyer className={styles.flyer} src={event.imageUrl} alt={`Flyer for ${event.title}`} />
       {isDiscover ? (
         <>
           <div className={styles.hero}>

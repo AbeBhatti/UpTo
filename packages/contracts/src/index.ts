@@ -240,6 +240,13 @@ export interface CampusEvent {
    */
   timeLabel: string;
   isLiveNow: boolean;
+  /**
+   * The event's flyer, a path the web app serves (e.g. "/flyers/<id>.jpg").
+   * Absent or null means no flyer: the server leaves the key out, so events
+   * without one keep exactly the shape of fixtures/events.ts. Clients must
+   * still cope with the file itself being missing.
+   */
+  imageUrl?: string | null;
 }
 
 /** The windows behind Home's sections and Discover's WHEN rail. */

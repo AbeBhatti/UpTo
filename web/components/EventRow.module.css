@@ -72,3 +72,24 @@
 .organizer {
   color: var(--up-primary-text);
 }
+
+.body {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--up-space-s12);
+}
+
+.body .details {
+  flex: 1 1 auto;
+}
+
+/* The flyer thumbnail: a tap-target square, cropped to fill it. */
+.thumb {
+  flex: none;
+  width: var(--up-size-tap-target);
+  height: var(--up-size-tap-target);
+  border-radius: var(--up-radius-compact);
+  background: var(--up-surface-inset);
+  object-fit: cover;
+}

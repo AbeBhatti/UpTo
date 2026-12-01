@@ -1,5 +1,5 @@
 import type { ApiResponse, CampusEvent, ListEventsQuery, ListEventsResponse } from "@upto/contracts";
-import { EVENTS, NOW } from "@upto/fixtures";
+import { EVENTS, NOW, UPTO_EVENTS } from "@upto/fixtures";
 import { USE_FIXTURES, apiBaseUrl } from "./dataSource";
 
 /** Home's three sections, each exactly one of the server's event windows. */
@@ -27,6 +27,16 @@ export interface DiscoverRequestOptions {
   cursor?: string | null;
   cookie?: string;
 }
+
+/**
+ * Fixture mode's events: the twelve screenshot events plus the real UpTo
+ * events (fixtures/upto-events.ts). Against the frozen NOW the real ones are
+ * all upcoming, so they fill Discover's later days and the map.
+ */
+const FIXTURE_EVENTS: CampusEvent[] = [...EVENTS, ...UPTO_EVENTS];
+
+/** The API's page size when Discover asks for none (campusEvent.validator.ts). */
+const FIXTURE_PAGE_DEFAULT = 50;
 
 const PACIFIC_TIME_ZONE = "America/Los_Angeles";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,6 +98,21 @@ function matchesFixtureSearch(event: CampusEvent, q: string | undefined): boolea
 }
 
 /**
+ * The server's order for a window (windows.ts windowOrder): live events by
+ * soonest end, past events newest first, everything else by start. Paging
+ * slices this order, so page two continues where page one stopped.
+ */
+function fixtureOrder(when: ListEventsQuery["when"]) {
+  const byStart = (a: CampusEvent, b: CampusEvent) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id);
+  if (when === "past") return (a: CampusEvent, b: CampusEvent) => byStart(b, a);
+  if (when === "now") {
+    const end = (event: CampusEvent) => (event.endsAt === null ? Infinity : Date.parse(event.endsAt));
+    return (a: CampusEvent, b: CampusEvent) => end(a) - end(b) || byStart(a, b);
+  }
+  return byStart;
+}
+
+/**
  * Load Discover's list and filter counts. Fixture mode intentionally makes no
  * request and keeps all time calculations paired with the fixture clock.
  */
@@ -98,7 +123,7 @@ export async function getDiscoverData(
   if (USE_FIXTURES) {
     // Fixture mode is the only place Discover searches in memory. Production
     // always sends q to the API so its list and counts share the server query.
-    const scoped = EVENTS.filter((event) => event.reviewStatus === "APPROVED")
+    const scoped = FIXTURE_EVENTS.filter((event) => event.reviewStatus === "APPROVED")
       .filter((event) => isInFixtureWindow(event, query.when, NOW))
       .filter((event) => !query.category || event.category === query.category)
       .filter((event) => matchesFixtureSearch(event, query.q));
@@ -108,12 +133,16 @@ export async function getDiscoverData(
         scoped.filter((event) => matchesFixtureFilter(event, filter)).length,
       ]),
     );
-    const events = scoped.filter((event) => matchesFixtureFilter(event, query.filter));
+    // Paged the way the API pages: the cursor is the offset of the next page.
+    const matching = scoped.filter((event) => matchesFixtureFilter(event, query.filter)).sort(fixtureOrder(query.when));
+    const offset = Number(options.cursor ?? 0) || 0;
+    const limit = query.limit ?? FIXTURE_PAGE_DEFAULT;
+    const end = offset + limit;
     return {
-      events,
+      events: matching.slice(offset, end),
       now: NOW,
       counts,
-      nextCursor: null,
+      nextCursor: end < matching.length ? String(end) : null,
     };
   }
 
@@ -194,7 +223,7 @@ function fixtureSections(events: CampusEvent[], now: string) {
  */
 export async function getHomeData(options: { cookie?: string } = {}): Promise<HomeData> {
   if (USE_FIXTURES) {
-    return { ...fixtureSections(EVENTS, NOW), now: NOW };
+    return { ...fixtureSections(FIXTURE_EVENTS, NOW), now: NOW };
   }
 
   const [rightNow, laterToday, thisWeek] = await Promise.all(

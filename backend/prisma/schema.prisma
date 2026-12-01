@@ -77,6 +77,9 @@ enum EventSourceType {
   LIVEWHALE
   FLYER
   MANUAL
+  /// The UpTo app's club Instagram and club email imports (fixtures/upto-events.ts).
+  INSTAGRAM
+  EMAIL
 }
 
 // ---------------------------------------------------------------------------
@@ -160,6 +163,8 @@ model CampusEvent {
   organizer String? @db.VarChar(120)
   /// One of the design category keys: food, clubs, trips, career, study, sports...
   category  String? @db.VarChar(24)
+  /// The flyer, as a path the web app serves ("/flyers/<id>.jpg"). Null: no flyer.
+  imageUrl  String?
 
   /// Lab 4: CampusEvent.goingCount. Denormalised; recomputed on RSVP.
   goingCount   Int          @default(0)

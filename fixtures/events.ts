@@ -23,6 +23,13 @@ import type {
   UpTo,
 } from "@upto/contracts";
 
+/**
+ * Real events from the UpTo app, beside the screenshot events below. Imported
+ * by package name (the "./upto-events" export) because a relative path needs
+ * ".js" for the backend's NodeNext and no extension for Next's bundler.
+ */
+export { UPTO_EVENTS, UPTO_SOURCES } from "@upto/fixtures/upto-events";
+
 /** The moment every relative label below was computed against. */
 export const NOW = "2026-11-15T21:00:00.000Z"; // 1:00 p.m. PT
 

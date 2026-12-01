@@ -18,7 +18,7 @@ import { LIVEWHALE_LABEL, parseLiveWhale, type ImportedEvent, type LiveWhaleResp
 
 export interface EventSourceRow {
   id: string;
-  type: "LIVEWHALE" | "FLYER" | "MANUAL";
+  type: "LIVEWHALE" | "FLYER" | "MANUAL" | "INSTAGRAM" | "EMAIL";
   url: string;
   label: string;
   lastRunAt: Date | null;

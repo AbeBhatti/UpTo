@@ -1,4 +1,5 @@
 import type { CampusEvent } from '@upto/contracts';
+import { Flyer } from './Flyer';
 import { JoinButton } from './JoinButton';
 import { SignupBadge } from './SignupBadge';
 import { TimeTile } from './TimeTile';
@@ -28,6 +29,14 @@ export function EventRow({ event, selected = false, organizerLine, signupText, o
       ) : <SignupBadge signup={event.signup} />}
     </span>
   );
+  // The flyer sits after the text, so titles line up whether or not a row
+  // has one, and a missing file leaves the row exactly as it was.
+  const body = (
+    <span className={styles.body}>
+      {details}
+      <Flyer className={styles.thumb} src={event.imageUrl} alt="" />
+    </span>
+  );
 
   return (
     <article className={`${styles.row} ${onSelect ? '' : styles.plainRow} ${selected ? styles.selected : ''}`}>
@@ -40,12 +49,12 @@ export function EventRow({ event, selected = false, organizerLine, signupText, o
           aria-label={`View details for ${event.title}`}
         >
           <TimeTile event={event} discover />
-          {details}
+          {body}
         </button>
       ) : (
         <>
           <TimeTile event={event} />
-          {details}
+          {body}
         </>
       )}
       <JoinButton event={event} />

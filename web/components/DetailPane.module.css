@@ -230,3 +230,12 @@
   border-radius: 0;
   background: var(--up-surface);
 }
+
+/* The whole flyer, letterboxed rather than cropped: its text is the point. */
+.flyer {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--up-radius-card-float);
+  background: var(--up-surface-inset);
+  object-fit: contain;
+}

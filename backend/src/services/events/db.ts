@@ -11,7 +11,7 @@ export type ReviewStatusValue = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface EventSourceRow {
   id: string;
-  type: "LIVEWHALE" | "FLYER" | "MANUAL";
+  type: "LIVEWHALE" | "FLYER" | "MANUAL" | "INSTAGRAM" | "EMAIL";
   url: string;
   label: string;
   lastRunAt: Date | null;
@@ -29,6 +29,8 @@ export interface CampusEventRow {
   lng: number | null;
   organizer: string | null;
   category: string | null;
+  /** Optional only so the in-memory fakes can leave it out; Prisma always returns it. */
+  imageUrl?: string | null;
   goingCount: number;
   reviewStatus: ReviewStatusValue;
   signupUrl: string | null;

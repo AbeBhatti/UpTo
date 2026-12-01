@@ -1,5 +1,5 @@
 import type { ApiResponse, CampusEvent, Drop, ListEventsResponse } from '@upto/contracts';
-import { DROPS, EVENTS } from '@upto/fixtures';
+import { DROPS, EVENTS, UPTO_EVENTS } from '@upto/fixtures';
 import { apiBaseUrl, USE_FIXTURES } from './dataSource';
 
 export type MapItem =
@@ -38,7 +38,7 @@ export async function getMapItems(): Promise<MapItem[]> {
   let events: CampusEvent[];
   let drops: Drop[];
   if (USE_FIXTURES) {
-    events = EVENTS.filter((event) => event.reviewStatus === 'APPROVED');
+    events = [...EVENTS, ...UPTO_EVENTS].filter((event) => event.reviewStatus === 'APPROVED');
     drops = DROPS.filter((drop) => drop.isActive);
   } else {
     [events, drops] = await Promise.all([
