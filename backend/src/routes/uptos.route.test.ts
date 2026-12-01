@@ -217,6 +217,14 @@ describe("POST /uptos", () => {
     assert.equal(long.body.error.message, "Keep the title to 200 characters.");
     assert.equal(db.tables.upTo.length, 0);
   });
+
+  test("[invalid] a time that has already passed is 400, the same words as the form", async () => {
+    const past = new Date(new Date(NOW).getTime() - 60_000).toISOString();
+    const reply = await post("/uptos", { ...studySession, scheduledAt: past }, LIZ.id);
+    assert.equal(reply.status, 400);
+    assert.deepEqual(reply.body.error, { code: "invalid_request", message: "Pick a time that hasn't passed.", field: "scheduledAt" });
+    assert.equal(db.tables.upTo.length, 0);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -67,6 +67,11 @@ export async function createUpTo(deps: UpTosDeps, userId: string, body: unknown)
   if (!parsed.success) return invalid(parsed.error);
   const input = parsed.data;
   const now = deps.now();
+  // Here, not in createUpToSchema: the schema has no clock, and the form
+  // checks the same thing, so this only stops clients that skip the form.
+  if (new Date(input.scheduledAt).getTime() < now.getTime()) {
+    return fail(400, "invalid_request", "Pick a time that hasn't passed.", "scheduledAt");
+  }
   const published = input.publish === true;
 
   for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt++) {

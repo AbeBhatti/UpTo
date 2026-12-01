@@ -21,7 +21,9 @@ async function loadEvents(): Promise<CampusEvent[]> {
   let cursor: string | null = null;
   const seen = new Set<string>();
   for (let page = 0; page < EVENT_PAGE_CAP; page += 1) {
-    const params = new URLSearchParams({ when: 'quarter', limit: '100' });
+    // No `when`: every event that hasn't ended. The named windows don't overlap
+    // ('quarter' starts a week out), so any one of them would hide the rest.
+    const params = new URLSearchParams({ limit: '100' });
     if (cursor) params.set('cursor', cursor);
     const data: ListEventsResponse = await readJson(`${apiBaseUrl()}/events?${params.toString()}`);
     events.push(...data.events);

@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { ApiResponse, UpTo } from "@upto/contracts";
+import type { ApiResponse, AuthResponse, UpTo } from "@upto/contracts";
 import { call } from "../../(app)/create/_shared/api";
 import { Banner, Panel, formStyles as f } from "../../(app)/create/_shared/form";
 import s from "./share.module.css";
@@ -21,7 +21,11 @@ function initials(name: string) {
     .join("");
 }
 
-type State = { kind: "loading" } | { kind: "ready"; upTo: UpTo } | { kind: "not_found" } | { kind: "error"; message: string };
+type State =
+  | { kind: "loading" }
+  | { kind: "ready"; upTo: UpTo; signedIn: boolean }
+  | { kind: "not_found" }
+  | { kind: "error"; message: string };
 
 export function SharedUpTo({ slug }: { slug: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -29,9 +33,12 @@ export function SharedUpTo({ slug }: { slug: string }) {
   useEffect(() => {
     let live = true;
     setState({ kind: "loading" });
-    call<UpTo>("getSharedUpTo", { params: { slug } }).then((res: ApiResponse<UpTo>) => {
+    Promise.all([
+      call<UpTo>("getSharedUpTo", { params: { slug } }),
+      call<AuthResponse>("me"),
+    ]).then(([res, me]: [ApiResponse<UpTo>, ApiResponse<AuthResponse>]) => {
       if (!live) return;
-      if (res.ok) setState({ kind: "ready", upTo: res.data });
+      if (res.ok) setState({ kind: "ready", upTo: res.data, signedIn: me.ok });
       else if (res.error.code === "not_found") setState({ kind: "not_found" });
       else setState({ kind: "error", message: res.error.message });
     });
@@ -63,13 +70,26 @@ export function SharedUpTo({ slug }: { slug: string }) {
           <Banner tone="danger">{state.message}</Banner>
         </Panel>
       ) : (
-        <Ready upTo={state.upTo} />
+        <Ready initial={state.upTo} signedIn={state.signedIn} slug={slug} />
       )}
     </main>
   );
 }
 
-function Ready({ upTo }: { upTo: UpTo }) {
+function Ready({ initial, signedIn, slug }: { initial: UpTo; signedIn: boolean; slug: string }) {
+  const [upTo, setUpTo] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function rsvp() {
+    setBusy(true);
+    setError(null);
+    const res = await call<UpTo>("rsvpUpTo", { params: { id: upTo.id }, body: { status: "GOING" } });
+    setBusy(false);
+    if (res.ok) setUpTo(res.data);
+    else setError(res.error.message);
+  }
+
   const going = upTo.goingCount === 1 ? "1 person going" : `${upTo.goingCount} people going`;
   return (
     <Panel title={upTo.title} lede={<span className={s.time}>{upTo.timeLabel}</span>}>
@@ -96,10 +116,28 @@ function Ready({ upTo }: { upTo: UpTo }) {
         </span>
       </div>
 
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+
       <div className={f.actions}>
-        <Link href="/sign-up" className={`${f.button} ${f.primary}`}>
-          Join UpTo to RSVP
-        </Link>
+        {!signedIn ? (
+          <>
+            {/* Back to this page after signing in, not to Home. */}
+            <Link href={`/sign-in?next=${encodeURIComponent(`/u/${slug}`)}`} className={`${f.button} ${f.primary}`}>
+              Sign in to RSVP
+            </Link>
+            <Link href="/sign-up" className={`${f.button} ${f.ghost}`}>
+              New to UpTo? Create an account
+            </Link>
+          </>
+        ) : upTo.myRsvp ? (
+          <button type="button" className={`${f.button} ${f.secondary}`} disabled>
+            You&apos;re going
+          </button>
+        ) : (
+          <button type="button" className={`${f.button} ${f.primary}`} onClick={rsvp} disabled={busy}>
+            {busy ? "Saving…" : "I'm going"}
+          </button>
+        )}
       </div>
     </Panel>
   );
