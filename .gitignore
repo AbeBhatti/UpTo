@@ -18,3 +18,6 @@ AGENTS.md
 
 # Copied from maplibre-gl by web/scripts/copy-map-worker.mjs
 web/public/maplibre-gl-worker.mjs
+
+# Database backups (scripts/backup-db.sh). Never commit one: they hold student data.
+*.dump
