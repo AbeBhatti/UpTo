@@ -13,7 +13,7 @@ const valid = {
 describe("User", () => {
   it("[normal] a valid sign-up with an email is accepted", () => {
     const user = accepts(signUpSchema, valid);
-    assert.equal(user.username, "bronco_fan");
+    assert.equal(user.username, "deliberately_wrong");
     assert.equal(user.email, "bronco@scu.edu");
   });
 
