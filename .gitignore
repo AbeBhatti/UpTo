@@ -15,3 +15,6 @@ AGENTS.md
 
 # TypeScript incremental build cache, rewritten on every build
 *.tsbuildinfo
+
+# Copied from maplibre-gl by web/scripts/copy-map-worker.mjs
+web/public/maplibre-gl-worker.mjs

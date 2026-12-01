@@ -1,146 +1,237 @@
 'use client';
 
 import 'maplibre-gl/dist/maplibre-gl.css';
-import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
-import { useEffect, useRef, useState } from 'react';
-import { CAMPUS_CENTER, CAMPUS_ZOOM, type PinGroup } from './pins';
+import { GeoJSONSource, Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
+import { useEffect, useRef } from 'react';
+import type { Feature, FeatureCollection, Point } from 'geojson';
+import type { MapItem } from '@/lib/mapData';
 import styles from './map.module.css';
 
-/** OpenFreeMap's dark style: free, no API key. */
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/dark';
-const FOCUS_ZOOM = 17;
-/** Pin titles show from this zoom; below it they would pile on each other. */
-const LABEL_ZOOM = 16.5;
+setWorkerUrl('/maplibre-gl-worker.mjs');
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+const SOURCE_ID = 'upto-map-items';
+const CATEGORY_TOKENS: Record<string, string> = {
+  food: '--up-cat-food-accent', clubs: '--up-cat-clubs-accent', trips: '--up-cat-trips-accent',
+  tabling: '--up-cat-tabling-accent', career: '--up-cat-career-accent', study: '--up-cat-study-accent',
+  reslife: '--up-cat-reslife-accent', sports: '--up-cat-sports-accent', volunteer: '--up-cat-volunteer-accent',
+  speakers: '--up-cat-speakers-accent', invite: '--up-cat-invite-accent',
+};
 
-interface MapCanvasProps {
-  groups: PinGroup[];
-  selectedKey: string | null;
-  onSelectGroup: (group: PinGroup) => void;
+type MapProperties = { itemId: string; kind: 'event' | 'drop'; title: string; subtitle: string; category: string; cluster?: boolean; cluster_id?: number; point_count?: number };
+type MapFeature = Feature<Point, MapProperties>;
+
+function toCollection(items: MapItem[]): FeatureCollection<Point, MapProperties> {
+  return {
+    type: 'FeatureCollection',
+    features: items.map((item) => {
+      const event = item.kind === 'event' ? item.event : null;
+      const drop = item.kind === 'drop' ? item.drop : null;
+      const rawCategory = event?.category ?? (drop?.category.toLowerCase() as string | undefined) ?? 'invite';
+      const category = rawCategory === 'free_food' ? 'food' : rawCategory;
+      return {
+        type: 'Feature',
+        id: `${item.kind}-${item.id}`,
+        geometry: { type: 'Point', coordinates: [item.lng, item.lat] },
+        properties: {
+          itemId: item.id,
+          kind: item.kind,
+          title: event?.title ?? drop?.text ?? '',
+          subtitle: event?.timeLabel ?? (drop ? `${drop.hereCount} here · ${drop.goneCount} gone` : ''),
+          category: category ?? 'invite',
+        },
+      };
+    }),
+  };
 }
 
-/**
- * MapLibre over SCU with one HTML pin per place. MapLibre needs the browser,
- * so it is imported inside the effect; the server renders only the empty box.
- */
-export function MapCanvas({ groups, selectedKey, onSelectGroup }: MapCanvasProps) {
+function getSurfaceColor(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue('--up-surface-map').trim();
+}
+
+function colorRgb(color: string): [number, number, number] | null {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.fillStyle = color;
+  const normalized = context.fillStyle;
+  const match = normalized.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function blendTowardSurface(color: unknown, surface: string): string {
+  if (typeof color !== 'string') return surface;
+  const sourceRgb = colorRgb(color);
+  const surfaceRgb = colorRgb(surface);
+  if (!sourceRgb || !surfaceRgb) return surface;
+  const blended = sourceRgb.map((value, index) => Math.round(value * 0.3 + surfaceRgb[index]! * 0.7));
+  return `rgb(${blended[0]}, ${blended[1]}, ${blended[2]})`;
+}
+
+function harmonizeStyle(map: MapLibreMap) {
+  const surface = getSurfaceColor();
+  if (!surface) return;
+  for (const layer of map.getStyle().layers) {
+    const id = layer.id.toLowerCase();
+    if (layer.type === 'background' && layer.paint?.['background-color']) {
+      map.setPaintProperty(layer.id, 'background-color', surface);
+    } else if ((id.includes('water') || id.includes('landuse') || id.includes('landcover')) && layer.type === 'fill') {
+      const original = layer.paint?.['fill-color'];
+      if (original !== undefined) map.setPaintProperty(layer.id, 'fill-color', blendTowardSurface(original, surface));
+    }
+  }
+}
+
+function makePin(item: MapItem, onSelect: () => void): HTMLButtonElement {
+  const rawCategory = item.kind === 'event' ? item.event.category ?? 'invite' : item.drop.category.toLowerCase();
+  const category = rawCategory === 'free_food' ? 'food' : rawCategory;
+  const pin = document.createElement('button');
+  pin.type = 'button';
+  pin.className = `${styles.mapPin} ${item.kind === 'drop' ? styles.dropPin : ''}`;
+  pin.setAttribute('aria-label', item.kind === 'event' ? `View ${item.event.title}` : `View drop: ${item.drop.text}`);
+  pin.style.setProperty('--pin-accent', `var(${CATEGORY_TOKENS[category] ?? '--up-cat-invite-accent'})`);
+  const tile = document.createElement('span');
+  tile.className = styles.pinTile;
+  tile.textContent = item.kind === 'drop' ? '•' : category === 'food' ? '♨' : category === 'sports' ? '⚽' : category === 'career' ? '▣' : '✦';
+  const title = document.createElement('span');
+  title.className = styles.pinTitle;
+  title.textContent = item.kind === 'event' ? item.event.title : item.drop.text;
+  const subtitle = document.createElement('span');
+  subtitle.className = styles.pinSubtitle;
+  subtitle.textContent = item.kind === 'event' ? item.event.timeLabel : `${item.drop.hereCount} here · ${item.drop.goneCount} gone`;
+  pin.append(tile, title, subtitle);
+  pin.addEventListener('click', (event) => { event.stopPropagation(); onSelect(); });
+  return pin;
+}
+
+function makeCluster(titleText: string, count: number, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = styles.clusterPin;
+  button.setAttribute('aria-label', `${titleText}, and ${Math.max(0, count - 1)} more`);
+  const title = document.createElement('span');
+  title.className = styles.clusterTitle;
+  title.textContent = titleText;
+  const more = document.createElement('span');
+  more.className = styles.clusterMore;
+  more.textContent = `+${Math.max(0, count - 1)} more`;
+  button.append(title, more);
+  button.addEventListener('click', (event) => { event.stopPropagation(); onClick(); });
+  return button;
+}
+
+interface MapCanvasProps {
+  items: MapItem[];
+  selectedId: string | null;
+  onSelect: (item: MapItem) => void;
+  onClusterItems: (items: MapItem[]) => void;
+}
+
+export default function MapCanvas({ items, selectedId, onSelect, onClusterItems }: MapCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
-  const map = useRef<MapLibreMap | null>(null);
-  const markers = useRef<Marker[]>([]);
-  const markerClass = useRef<typeof Marker | null>(null);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [labels, setLabels] = useState(false);
-  const framed = useRef(false);
-  // Latest handler without rebuilding every pin when it changes.
-  const onSelect = useRef(onSelectGroup);
-  onSelect.current = onSelectGroup;
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const itemMap = useRef(new Map<string, MapItem>());
+  const selectRef = useRef(onSelect);
+  const clusterRef = useRef(onClusterItems);
+  const markersRef = useRef(new Map<string, Marker>());
+  const syncingRef = useRef(false);
+  const dataRef = useRef<FeatureCollection<Point, MapProperties>>(toCollection(items));
+
+  useEffect(() => { itemMap.current = new Map(items.map((item) => [item.id, item])); dataRef.current = toCollection(items); mapRef.current?.getSource(SOURCE_ID) && (mapRef.current.getSource(SOURCE_ID) as GeoJSONSource).setData(dataRef.current); }, [items]);
+  useEffect(() => { selectRef.current = onSelect; clusterRef.current = onClusterItems; }, [onSelect, onClusterItems]);
+  useEffect(() => {
+    const item = items.find((candidate) => candidate.id === selectedId);
+    if (item && mapRef.current) mapRef.current.flyTo({ center: [item.lng, item.lat], zoom: Math.max(mapRef.current.getZoom(), 16.5), essential: true });
+  }, [items, selectedId]);
 
   useEffect(() => {
-    let cancelled = false;
-    let instance: MapLibreMap | null = null;
-    import('maplibre-gl')
-      .then((maplibre) => {
-        if (cancelled || !container.current) return;
-        markerClass.current = maplibre.Marker;
-        instance = new maplibre.Map({
-          container: container.current,
-          style: MAP_STYLE,
-          center: [CAMPUS_CENTER.lng, CAMPUS_CENTER.lat],
-          zoom: CAMPUS_ZOOM,
-          attributionControl: { compact: true },
-        });
-        instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
-        instance.on('error', (event) => console.error('Map error:', event.error));
-        // Start the credits folded to their (i) button; they open on a tap.
-        instance.once('load', () => {
-          container.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
-        });
-        const showLabels = () => setLabels(instance!.getZoom() >= LABEL_ZOOM);
-        instance.on('zoomend', showLabels);
-        showLabels();
-        map.current = instance;
-        setReady(true);
-      })
-      .catch((error) => {
-        // No WebGL, or the library failed to load: the list still works.
-        console.error('Map could not start:', error);
-        if (!cancelled) setFailed(true);
+    if (!container.current) return;
+    const map = new MapLibreMap({
+      container: container.current,
+      style: STYLE_URL,
+      center: [-121.939, 37.3496],
+      zoom: 15.5,
+    });
+    mapRef.current = map;
+
+    const syncMarkers = async () => {
+      if (syncingRef.current || !map.isStyleLoaded() || !map.getSource(SOURCE_ID)) return;
+      syncingRef.current = true;
+      try {
+      const next = new Set<string>();
+      const source = map.getSource(SOURCE_ID) as GeoJSONSource;
+      const features = map.querySourceFeatures(SOURCE_ID) as unknown as MapFeature[];
+      for (const feature of features) {
+        const point = feature.geometry.coordinates;
+        const props = feature.properties;
+        if (!props) continue;
+        if (props.cluster) {
+          const clusterId = Number(props.cluster_id);
+          const key = `cluster-${clusterId}`;
+          next.add(key);
+          if (markersRef.current.has(key)) continue;
+          const count = Number(props.point_count ?? 1);
+          const leaves = await source.getClusterLeaves(clusterId, count, 0);
+          const resolved = leaves.map((leaf) => itemMap.current.get(String(leaf.properties?.itemId))).filter((item): item is MapItem => Boolean(item));
+          const top = resolved.find((item) => item.kind === 'event') ?? resolved[0];
+          if (!top) continue;
+          const title = top.kind === 'event' ? top.event.title : top.drop.text;
+          const button = makeCluster(title, count, () => {
+            const currentZoom = map.getZoom();
+            void source.getClusterExpansionZoom(clusterId).then((zoom) => {
+              if (zoom > currentZoom + 0.25 && zoom <= map.getMaxZoom()) map.easeTo({ center: point as [number, number], zoom });
+              else clusterRef.current(resolved);
+            });
+          });
+          markersRef.current.set(key, new Marker({ element: button, anchor: 'bottom' }).setLngLat(point as [number, number]).addTo(map));
+        } else {
+          const id = String(props.itemId);
+          const item = itemMap.current.get(id);
+          if (!item) continue;
+          const key = `item-${id}`;
+          next.add(key);
+          const existing = markersRef.current.get(key);
+          if (existing) continue;
+          const pin = makePin(item, () => selectRef.current(item));
+          markersRef.current.set(key, new Marker({ element: pin, anchor: 'bottom' }).setLngLat(point as [number, number]).addTo(map));
+        }
+      }
+      for (const [key, marker] of markersRef.current) {
+        if (!next.has(key)) { marker.remove(); markersRef.current.delete(key); }
+      }
+      } finally {
+        syncingRef.current = false;
+      }
+    };
+
+    map.on('load', () => {
+      harmonizeStyle(map);
+      const rootStyle = getComputedStyle(document.documentElement);
+      const tapTarget = Number.parseFloat(rootStyle.getPropertyValue('--up-size-tap-target'));
+      const hairline = Number.parseFloat(rootStyle.getPropertyValue('--up-stroke-hairline'));
+      const clusterSurface = rootStyle.getPropertyValue('--up-surface-sheet').trim();
+      const clusterStroke = rootStyle.getPropertyValue('--up-text').trim();
+      map.addSource(SOURCE_ID, { type: 'geojson', data: dataRef.current, cluster: true, clusterRadius: tapTarget, clusterMaxZoom: 18 });
+      map.addLayer({
+        id: 'upto-map-clusters', type: 'circle', source: SOURCE_ID, filter: ['has', 'point_count'],
+        paint: { 'circle-color': clusterSurface, 'circle-stroke-color': clusterStroke, 'circle-stroke-width': hairline, 'circle-radius': tapTarget / 2 },
       });
+      map.on('render', () => { void syncMarkers(); });
+      void syncMarkers();
+      const initialSelection = items.find((item) => item.id === selectedId);
+      if (initialSelection) map.flyTo({ center: [initialSelection.lng, initialSelection.lat], zoom: Math.max(map.getZoom(), 16.5), essential: true });
+    });
+
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(container.current);
     return () => {
-      cancelled = true;
-      markers.current.forEach((marker) => marker.remove());
-      markers.current = [];
-      instance?.remove();
-      map.current = null;
+      observer.disconnect();
+      for (const marker of markersRef.current.values()) marker.remove();
+      markersRef.current.clear();
+      map.remove();
+      mapRef.current = null;
     };
   }, []);
 
-  // One pin per place; rebuilt when the places (the search) change.
-  useEffect(() => {
-    const Marker = markerClass.current;
-    if (!ready || !map.current || !Marker) return;
-    markers.current.forEach((marker) => marker.remove());
-    markers.current = groups.map((group) => {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className = styles.pin;
-      element.dataset.key = group.key;
-      const first = group.events[0];
-      const more = group.events.length - 1;
-      element.setAttribute('aria-label', more > 0 ? `${first.title} and ${more} more` : first.title);
-      element.style.setProperty('--pin-accent', `var(--up-cat-${first.category ?? 'invite'}-accent, var(--up-border-strong))`);
-
-      const dot = document.createElement('span');
-      dot.className = styles.pinDot;
-      dot.textContent = group.events.length > 1 ? String(group.events.length) : '';
-      if (group.events.some((event) => event.isLiveNow)) dot.dataset.live = 'true';
-
-      const label = document.createElement('span');
-      label.className = styles.pinLabel;
-      label.textContent = first.title;
-      element.append(dot, label);
-      if (more > 0) {
-        const extra = document.createElement('span');
-        extra.className = styles.pinMore;
-        extra.textContent = `+${more} more`;
-        element.append(extra);
-      }
-
-      element.addEventListener('click', (event) => {
-        event.stopPropagation();
-        onSelect.current(group);
-      });
-      return new Marker({ element, anchor: 'top' }).setLngLat([group.lng, group.lat]).addTo(map.current!);
-    });
-
-    // Open on every pin, once.
-    if (!framed.current && groups.length > 0) {
-      framed.current = true;
-      const lngs = groups.map((group) => group.lng);
-      const lats = groups.map((group) => group.lat);
-      map.current.fitBounds(
-        [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-        { padding: 80, maxZoom: FOCUS_ZOOM, duration: 0 },
-      );
-    }
-  }, [groups, ready]);
-
-  // Highlight and fly to the chosen place.
-  useEffect(() => {
-    for (const marker of markers.current) {
-      const element = marker.getElement();
-      element.dataset.selected = String(element.dataset.key === selectedKey);
-    }
-    const group = groups.find((candidate) => candidate.key === selectedKey);
-    if (group && map.current) {
-      map.current.flyTo({ center: [group.lng, group.lat], zoom: Math.max(map.current.getZoom(), FOCUS_ZOOM), essential: true });
-    }
-  }, [selectedKey, groups, ready]);
-
-  return (
-    <div className={styles.canvas} data-labels={labels}>
-      <div ref={container} className={styles.mapBox} data-testid="map-canvas" />
-      {failed ? <p className={styles.mapProblem}>The map couldn&apos;t load. The list still works.</p> : null}
-    </div>
-  );
+  return <div className={styles.mapCanvas} ref={container} aria-label="Interactive map of Santa Clara University" />;
 }

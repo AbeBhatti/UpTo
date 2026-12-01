@@ -10,8 +10,6 @@ import {
   CreateIcon,
   DiscoverIcon,
   HomeIcon,
-  MapIcon,
-  NotificationsIcon,
   ProfileIcon,
 } from './icons';
 
@@ -25,9 +23,26 @@ const primaryLinks = [
   { label: 'Profile', href: '/profile', Icon: ProfileIcon },
 ];
 
-const utilityLinks = [
-  { label: 'Notifications', href: '/notifications', Icon: NotificationsIcon },
-];
+// Notifications stay out until WO-14; Map is available now that its screen works.
+const utilityLinks: typeof primaryLinks = [];
+
+function MapIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />
+      <path d="M9 3v15M15 6v15" />
+    </svg>
+  );
+}
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);

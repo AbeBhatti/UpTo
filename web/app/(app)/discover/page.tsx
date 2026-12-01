@@ -26,6 +26,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Sea
   const requestHeaders = await headers();
   const requestedWindow = first(params.when);
   const requestedFilter = first(params.show);
+  const q = first(params.q)?.trim() ?? '';
   // No (or an unknown) when means every live and upcoming event. The server's
   // quarter window starts after the coming week, so it is not the default.
   const when: DiscoverWhen = WINDOWS.includes(requestedWindow as EventWindow) ? requestedWindow as EventWindow : 'upcoming';
@@ -39,7 +40,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Sea
   let error = '';
   try {
     const result = await getDiscoverData(
-      { when: when === 'upcoming' ? undefined : when, filter, limit: 50 },
+      { when: when === 'upcoming' ? undefined : when, filter, q: q || undefined, limit: 50 },
       { cookie: requestHeaders.get('cookie') ?? undefined },
     );
     ({ events, now, counts, nextCursor } = result);
@@ -62,6 +63,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Sea
       error={error}
       when={when}
       filter={filter}
+      q={q}
       initialEventId={initialEventId}
     />
   );

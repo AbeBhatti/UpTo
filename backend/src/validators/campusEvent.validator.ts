@@ -43,6 +43,12 @@ export const listEventsQuerySchema = z
       when: z.enum(EVENT_WINDOWS, { error: `when must be one of ${EVENT_WINDOWS.join(", ")}` }).optional(),
       category: z.enum(CATEGORY_KEYS, { error: "category must be a known category key" }).optional(),
       filter: z.enum(SHOW_ME_FILTERS, { error: `filter must be one of ${SHOW_ME_FILTERS.join(", ")}` }).optional(),
+      q: z
+        .string({ error: "q must be between 1 and 100 characters" })
+        .trim()
+        .transform((value) => value || undefined)
+        .pipe(z.string().min(1, { error: "q must be between 1 and 100 characters" }).max(100, { error: "q must be between 1 and 100 characters" }).optional())
+        .optional(),
       limit: z
         .string({ error: `limit must be a whole number from 1 to ${EVENTS_PAGE_MAX}` })
         .regex(/^\d+$/, { error: `limit must be a whole number from 1 to ${EVENTS_PAGE_MAX}` })
