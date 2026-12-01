@@ -11,8 +11,15 @@ try {
   if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 }
 
+const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '');
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@upto/contracts', '@upto/fixtures'],
+  // The browser calls the API through /api on this host (lib/dataSource.ts),
+  // so the session cookie is first-party wherever the API is deployed.
+  async rewrites() {
+    return apiUrl ? [{ source: '/api/:path*', destination: `${apiUrl}/:path*` }] : [];
+  },
 };
 
 export default nextConfig;

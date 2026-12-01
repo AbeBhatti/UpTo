@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Chat: room list, message thread, send. REST with a refresh — no sockets.
- * Rooms and the open thread re-fetch on Refresh, after sending, and every
- * 15 seconds while the tab is visible.
+ * Chat: room list, message thread, send. New messages arrive live over the
+ * chat socket. Rooms and the open thread also re-fetch on Refresh, and every
+ * 15 seconds while the tab is visible and the socket is down.
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ApiResponse, Me, Message, Room } from "@upto/contracts";
 import { Banner, Button, cx } from "../../create/_shared/form";
-import { MESSAGE_MAX, currentUser, listMessages, listRooms, sendMessage } from "../_lib/chatApi";
+import { MESSAGE_MAX, connectLive, currentUser, listMessages, listRooms, sendMessage } from "../_lib/chatApi";
 import c from "./chat.module.css";
 
 const AUTO_REFRESH_MS = 15_000;
@@ -47,9 +47,12 @@ export function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [live, setLive] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const openIdRef = useRef<string | null>(null);
   openIdRef.current = openId;
+  const meIdRef = useRef<string | null>(null);
+  meIdRef.current = me?.id ?? null;
 
   const loadRooms = useCallback(async () => {
     const res = await listRooms();
@@ -93,12 +96,36 @@ export function ChatScreen() {
     void loadThread(openId);
   }, [openId, loadThread]);
 
+  // A message arriving live: into the open thread, or onto its room's preview.
+  const receive = useCallback(
+    (message: Message) => {
+      const isOpen = message.roomId === openIdRef.current;
+      if (isOpen) setMessages((m) => (m === null || m.some((x) => x.id === message.id) ? m : [...m, message]));
+      setRooms((rs) => {
+        if (rs === null) return rs;
+        if (!rs.some((r) => r.id === message.roomId)) {
+          void loadRooms(); // a room we haven't seen yet
+          return rs;
+        }
+        return rs.map((r) => {
+          if (r.id !== message.roomId || r.lastMessage?.id === message.id) return r;
+          const unseen = !isOpen && message.sender.id !== meIdRef.current;
+          return { ...r, lastMessage: message, unreadCount: r.unreadCount + (unseen ? 1 : 0) };
+        });
+      });
+    },
+    [loadRooms],
+  );
+
+  useEffect(() => connectLive(receive, setLive), [receive]);
+
   useEffect(() => {
+    if (live) return; // the socket is delivering; no need to poll
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
     }, AUTO_REFRESH_MS);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, live]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -117,7 +144,8 @@ export function ChatScreen() {
     setSending(false);
     if (!res.ok) return setSendError(res.error.message);
     setDraft("");
-    setMessages((m) => [...(m ?? []), res.data]);
+    // The socket may have delivered it already.
+    setMessages((m) => (m?.some((x) => x.id === res.data.id) ? m : [...(m ?? []), res.data]));
     setRooms((rs) => rs?.map((r) => (r.id === openId ? { ...r, lastMessage: res.data } : r)) ?? rs);
   }
 

@@ -1,4 +1,6 @@
-import { ROUTES } from "@upto/contracts";
+import { ROUTES, type ChatSocketToken } from "@upto/contracts";
+import { signSocketToken } from "../controllers/auth.controller.js";
+import type { PublishMessage } from "../services/chat/live.js";
 import { Router, type Request, type Response } from "express";
 import {
   addMembers,
@@ -14,11 +16,14 @@ import {
 } from "../controllers/chat.controller.js";
 
 /**
- * Express adapter for /chat/*. REST only; no sockets this week.
- * Session handling is injected through `currentUserId`.
+ * Express adapter for /chat/*. Session handling is injected through
+ * `currentUserId`. Sending a message also tells the room over the live socket
+ * (services/chat/live.ts) when `publish` is set; it is read per request,
+ * because the socket server only exists once the HTTP server does.
  */
 export interface ChatRouteDeps extends ChatDeps {
   currentUserId: (request: Request) => string | null;
+  publish?: PublishMessage;
 }
 
 const pathOf = (route: string) => route.slice(route.indexOf(" ") + 1);
@@ -68,7 +73,22 @@ export function chatRouter(deps: ChatRouteDeps): Router {
 
   router.post(pathOf(ROUTES.sendMessage), async (request, response) => {
     const userId = signedIn(request, response);
-    if (userId) send(response, await sendMessage(deps, userId, param(request, "id"), request.body));
+    if (!userId) return;
+    const reply = await sendMessage(deps, userId, param(request, "id"), request.body);
+    send(response, reply);
+    if (reply.body.ok && deps.publish) {
+      // Saved either way; a failed push only means the others see it on refresh.
+      deps.publish(reply.body.data).catch((error: unknown) => {
+        console.error("Live chat publish failed:", error instanceof Error ? error.message : error);
+      });
+    }
+  });
+
+  router.get(pathOf(ROUTES.chatSocketToken), (request, response) => {
+    const userId = signedIn(request, response);
+    if (!userId) return;
+    const data: ChatSocketToken = { token: signSocketToken(userId, deps.now()) };
+    response.json({ ok: true, data });
   });
 
   router.post(pathOf(ROUTES.muteRoom), async (request, response) => {

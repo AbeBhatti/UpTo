@@ -144,6 +144,24 @@ export interface GoogleSignInRequest {
 
 export type AuthResponse = { user: Me };
 
+/**
+ * POST /auth/forgot. Always 200 with null data, whether or not an account
+ * uses the email, so the endpoint can't reveal who has an account.
+ */
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+/**
+ * POST /auth/reset. The token comes from the emailed link; it works once and
+ * expires after an hour. Success signs every other session out and returns
+ * the user, signed in on this device.
+ */
+export interface ResetPasswordRequest {
+  token: string;
+  password: string; // same rules as sign-up: 6 to 128 characters
+}
+
 // ---------------------------------------------------------------------------
 // Verification (Lab 6)
 // ---------------------------------------------------------------------------
@@ -394,6 +412,19 @@ export interface Room {
   mutedUntil: IsoDateTime | null;
 }
 
+/**
+ * GET /chat/socket-token: a short-lived token for the live chat socket, which
+ * connects straight to the API at NEXT_PUBLIC_API_URL (no cookie crosses
+ * hosts). Pass it as `auth: { token }` when connecting. Expires after a
+ * minute; fetch a fresh one for each connection.
+ */
+export interface ChatSocketToken {
+  token: string;
+}
+
+/** Socket event sent to every member of a room when a message is posted. */
+export const CHAT_MESSAGE_EVENT = "message:new";
+
 export interface Message {
   id: Id;
   roomId: Id;
@@ -475,6 +506,8 @@ export const ROUTES = {
   googleSignIn: "POST /auth/google",
   me: "GET /auth/me",
   signOut: "POST /auth/signout",
+  forgotPassword: "POST /auth/forgot",
+  resetPassword: "POST /auth/reset",
 
   sendCode: "POST /verify/send",
   confirmCode: "POST /verify/confirm",
@@ -508,6 +541,7 @@ export const ROUTES = {
   sendMessage: "POST /chat/rooms/:id/messages",
   muteRoom: "POST /chat/rooms/:id/mute",
   reportMessage: "POST /chat/messages/:id/report",
+  chatSocketToken: "GET /chat/socket-token",
 
   pendingEvents: "GET /admin/events/pending",
   approveEvent: "POST /admin/events/:id/approve",

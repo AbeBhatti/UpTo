@@ -15,6 +15,7 @@ export function SignInScreen() {
         router.refresh();
       }}
       onSwitchToSignUp={() => router.push("/sign-up")}
+      onForgotPassword={() => router.push("/forgot-password")}
     />
   );
 }

@@ -58,7 +58,8 @@ test("GET /health returns the healthy envelope", async () => {
 
 test("implemented routes use their routers and unimplemented routes stay stubbed", async () => {
   const served = app.locals.servedRouteDefinitions as Set<string>;
-  assert.equal(served.size, 36);
+  // 36, plus forgot password, reset password and the chat socket token.
+  assert.equal(served.size, 39);
 
   const eventsResponse = await fetch(`${baseUrl}/events`);
   assert.equal(eventsResponse.status, 200);

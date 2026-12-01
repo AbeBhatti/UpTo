@@ -1,9 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ApiResponse, AuthResponse, ErrorCode } from "@upto/contracts";
+import { z } from "zod";
+import { passwordResetEmail, type SendEmail } from "../services/email/mailer.js";
 import { isUniqueClash, type UserRow } from "../services/verification/db.js";
 import { compareSecret, hashSecret } from "../services/verification/hashing.js";
 import { toMe } from "../services/verification/users.js";
-import { googleSignInSchema, signInSchema, signUpSchema } from "../validators/auth.validator.js";
+import { emailSchema, googleSignInSchema, passwordSchema, signInSchema, signUpSchema } from "../validators/auth.validator.js";
 
 /**
  * Accounts: sign up, sign in, sessions, /auth/me, sign out.
@@ -20,6 +22,7 @@ export interface AuthDb {
     findUnique(args: { where: { id: string } }): Promise<UserRow | null>;
     findFirst(args: { where: Filter }): Promise<UserRow | null>;
     create(args: { data: Filter }): Promise<UserRow>;
+    update(args: { where: { id: string; passwordHash?: string | null }; data: Filter }): Promise<UserRow>;
   };
 }
 
@@ -44,11 +47,27 @@ function firstIssue(error: { issues: ReadonlyArray<{ message: string; path: Read
 }
 
 // ---------------------------------------------------------------------------
-// Sessions: a stateless, HMAC-signed token carrying the user id and expiry.
-// There is no session table in the schema, so signing out clears the cookie.
+// Signed tokens: sessions, password resets and chat sockets.
+//
+// All three are stateless HMAC-signed payloads; there is no session table.
+// `t` says what a token is for, so one kind can never be used as another
+// (sessions carry no `t`).
+//
+// A session carries `pv`, a fingerprint of the account's password hash. A
+// password reset changes the hash, so every session signed before it stops
+// matching and is dropped by sessionGuard (routes/auth.route.ts). A reset
+// token carries the same fingerprint, which is what makes it single-use.
 // ---------------------------------------------------------------------------
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * A session signed without a fingerprint (the verification account switch,
+ * which only knows the user id) lives this long. sessionGuard swaps it for a
+ * full session on the next request.
+ */
+export const UNPINNED_SESSION_TTL_MS = 10 * 60 * 1000;
+export const RESET_TTL_MS = 60 * 60 * 1000;
+export const SOCKET_TOKEN_TTL_MS = 60 * 1000;
 
 function sessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
@@ -61,13 +80,20 @@ function sign(payload: string): string {
   return createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
 }
 
-export function signSession(userId: string, now: Date): string {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: now.getTime() + SESSION_TTL_MS })).toString("base64url");
-  return `${payload}.${sign(payload)}`;
+interface TokenPayload {
+  uid: string;
+  exp: number;
+  t?: "reset" | "socket";
+  pv?: string;
 }
 
-/** Returns the user id a session token names, or null if it is forged or expired. */
-export function readSession(token: string | undefined, now: Date): string | null {
+function signToken(payload: TokenPayload): string {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${encoded}.${sign(encoded)}`;
+}
+
+/** The payload of a genuine, unexpired token, or null. */
+function readToken(token: string | undefined, now: Date): TokenPayload | null {
   if (!token) return null;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return null;
@@ -75,12 +101,59 @@ export function readSession(token: string | undefined, now: Date): string | null
   const actual = Buffer.from(signature);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: unknown; exp?: unknown };
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+    const { uid, exp, t, pv } = parsed;
     if (typeof uid !== "string" || typeof exp !== "number" || exp <= now.getTime()) return null;
-    return uid;
+    if (t !== undefined && t !== "reset" && t !== "socket") return null;
+    if (pv !== undefined && typeof pv !== "string") return null;
+    return { uid, exp, ...(t ? { t } : {}), ...(pv !== undefined ? { pv } : {}) };
   } catch {
     return null;
   }
+}
+
+/** A short fingerprint of the password hash; changes whenever the password does. */
+export function passwordVersion(passwordHash: string | null): string {
+  return createHmac("sha256", sessionSecret()).update(`pv:${passwordHash ?? ""}`).digest("base64url").slice(0, 16);
+}
+
+/**
+ * A session token. With `pv` it lasts SESSION_TTL_MS; without one (the
+ * caller doesn't know the password hash) only UNPINNED_SESSION_TTL_MS.
+ */
+export function signSession(userId: string, now: Date, pv?: string): string {
+  return pv === undefined
+    ? signToken({ uid: userId, exp: now.getTime() + UNPINNED_SESSION_TTL_MS })
+    : signToken({ uid: userId, exp: now.getTime() + SESSION_TTL_MS, pv });
+}
+
+export interface SessionToken {
+  uid: string;
+  exp: number;
+  pv?: string;
+}
+
+/** A genuine, unexpired session token's contents (never a reset or socket token). */
+export function readSessionToken(token: string | undefined, now: Date): SessionToken | null {
+  const payload = readToken(token, now);
+  if (!payload || payload.t !== undefined) return null;
+  return payload;
+}
+
+/** Returns the user id a session token names, or null if it is forged or expired. */
+export function readSession(token: string | undefined, now: Date): string | null {
+  return readSessionToken(token, now)?.uid ?? null;
+}
+
+export function signSocketToken(userId: string, now: Date): string {
+  return signToken({ uid: userId, exp: now.getTime() + SOCKET_TOKEN_TTL_MS, t: "socket" });
+}
+
+/** The user id a chat socket token names, or null. */
+export function readSocketToken(token: unknown, now: Date): string | null {
+  if (typeof token !== "string") return null;
+  const payload = readToken(token, now);
+  return payload?.t === "socket" ? payload.uid : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -173,4 +246,91 @@ export async function me(deps: AuthDeps, userId: string | null): Promise<Reply<A
 
 export function signOut(): Reply<null> {
   return { status: 200, body: { ok: true, data: null } };
+}
+
+// ---------------------------------------------------------------------------
+// POST /auth/forgot and POST /auth/reset
+// ---------------------------------------------------------------------------
+
+export interface PasswordResetDeps extends AuthDeps {
+  sendEmail: SendEmail;
+  /** The web app's origin; the emailed link opens its /reset-password page. */
+  webOrigin: string;
+}
+
+const forgotSchema = z.object({ email: emailSchema }).strict();
+const resetSchema = z
+  .object({
+    token: z.string("Reset link is missing its token").min(1, "Reset link is missing its token").max(2000, "Reset link is invalid"),
+    password: passwordSchema,
+  })
+  .strict();
+
+const FORGOT_OK: Reply<null> = { status: 200, body: { ok: true, data: null } };
+
+export async function forgotPassword(deps: PasswordResetDeps, body: unknown): Promise<Reply<null>> {
+  const parsed = forgotSchema.safeParse(body);
+  if (!parsed.success) {
+    const { message, field } = firstIssue(parsed.error);
+    return fail(400, "invalid_request", message, field);
+  }
+  const { email } = parsed.data;
+  const user = await deps.db.user.findFirst({ where: { OR: [{ email }, { campusEmail: email }] } });
+  // Same answer either way: this must not reveal whether an account exists.
+  if (user === null) return FORGOT_OK;
+
+  const token = signToken({
+    uid: user.id,
+    exp: deps.now().getTime() + RESET_TTL_MS,
+    t: "reset",
+    pv: passwordVersion(user.passwordHash),
+  });
+  const link = `${deps.webOrigin.replace(/\/+$/, "")}/reset-password?token=${encodeURIComponent(token)}`;
+  try {
+    await deps.sendEmail(passwordResetEmail(email, link));
+  } catch (error) {
+    // Logged, but still 200: an error only for real accounts would reveal them.
+    console.error(`Password reset email to ${email} failed:`, error instanceof Error ? error.message : error);
+  }
+  return FORGOT_OK;
+}
+
+export interface ResetResult {
+  reply: Reply<AuthResponse>;
+  /** The new password's fingerprint, for signing this device back in. */
+  passwordVersion?: string;
+}
+
+export async function resetPassword(deps: PasswordResetDeps, body: unknown): Promise<ResetResult> {
+  const parsed = resetSchema.safeParse(body);
+  if (!parsed.success) {
+    const { message, field } = firstIssue(parsed.error);
+    return { reply: fail(400, "invalid_request", message, field) };
+  }
+  const deadLink = () => ({
+    reply: fail<AuthResponse>(410, "expired", "That reset link has expired or was already used. Ask for a new one."),
+  });
+
+  const payload = readToken(parsed.data.token, deps.now());
+  if (!payload || payload.t !== "reset" || payload.pv === undefined) return deadLink();
+  const user = await deps.db.user.findUnique({ where: { id: payload.uid } });
+  // A changed password (including by this same link) means a used link.
+  if (user === null || passwordVersion(user.passwordHash) !== payload.pv) return deadLink();
+
+  let updated: UserRow;
+  try {
+    // Only if the password is still the one the link was issued against, so
+    // two tabs racing on one link can't both use it.
+    updated = await deps.db.user.update({
+      where: { id: user.id, passwordHash: user.passwordHash },
+      data: { passwordHash: await hashSecret(parsed.data.password) },
+    });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2025") return deadLink();
+    throw error;
+  }
+  return {
+    reply: { status: 200, body: { ok: true, data: { user: toMe(updated) } } },
+    passwordVersion: passwordVersion(updated.passwordHash),
+  };
 }

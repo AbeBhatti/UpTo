@@ -10,11 +10,27 @@
  */
 export const USE_FIXTURES = process.env.NEXT_PUBLIC_USE_FIXTURES === "true";
 
-/** The API's base URL, without a trailing slash. Required when not using fixtures. */
-export function apiBaseUrl(): string {
+/** Where the browser reaches the API: the web app's own proxy (next.config.ts). */
+export const API_PROXY_PATH = "/api";
+
+/** The API's own URL, without a trailing slash. Required when not using fixtures. */
+export function apiOrigin(): string {
   const url = process.env.NEXT_PUBLIC_API_URL;
   if (!url) {
     throw new Error("NEXT_PUBLIC_API_URL is not set. Set it, or set NEXT_PUBLIC_USE_FIXTURES=true to use fixtures.");
   }
   return url.replace(/\/+$/, "");
+}
+
+/**
+ * The base URL for API calls.
+ *
+ * In the browser it is the web app's own /api proxy, so the session cookie
+ * belongs to the web app's host and survives the API living on another site
+ * (Safari included). On the server (Home, Discover, Map) it is the API
+ * itself, called directly with the browser's cookie forwarded.
+ */
+export function apiBaseUrl(): string {
+  const origin = apiOrigin();
+  return typeof window === "undefined" ? origin : API_PROXY_PATH;
 }

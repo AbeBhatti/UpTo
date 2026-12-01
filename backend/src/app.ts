@@ -2,8 +2,10 @@ import cors from "cors";
 import express, { type ErrorRequestHandler, type RequestHandler, type Router } from "express";
 import { ROUTES } from "@upto/contracts";
 import { createRealDeps, type AppDeps } from "./deps.js";
+import { EmailDeliveryError } from "./services/email/mailer.js";
 import { adminRouter } from "./routes/admin.route.js";
-import { authRouter } from "./routes/auth.route.js";
+import { applyRateLimits } from "./middleware/rateLimit.js";
+import { authRouter, sessionGuard } from "./routes/auth.route.js";
 import { chatRouter } from "./routes/chat.route.js";
 import { dropsRouter } from "./routes/drops.route.js";
 import { eventsRouter } from "./routes/events.route.js";
@@ -61,6 +63,9 @@ export function createApp(deps?: AppDeps): express.Express {
     response.json({ ok: true, data: { status: "ok" } });
   });
 
+  applyRateLimits(app);
+  app.use(sessionGuard(dependencies.auth));
+
   const routers = [
     authRouter(dependencies.auth),
     studentVerificationRouter(dependencies.verification),
@@ -108,6 +113,16 @@ export function createApp(deps?: AppDeps): express.Express {
       response.status(400).json({
         ok: false,
         error: { code: "invalid_request", message: "Malformed JSON request body" },
+      });
+      return;
+    }
+
+    if (error instanceof EmailDeliveryError) {
+      // Logged for us; the student just sees that it didn't go and can retry.
+      logServerError(error, request);
+      response.status(503).json({
+        ok: false,
+        error: { code: "server_error", message: "Couldn't send that email. Try again in a moment." },
       });
       return;
     }

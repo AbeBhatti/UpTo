@@ -1,5 +1,6 @@
 import { createApp } from "./app.js";
-import { disconnectPrisma } from "./deps.js";
+import { createRealDeps, disconnectPrisma } from "./deps.js";
+import { attachChatSocket } from "./services/chat/live.js";
 
 // The repo-root .env (README: `cp .env.example .env`). An explicit path,
 // because `npm run dev -w backend` runs from backend/, where there is none.
@@ -17,7 +18,8 @@ if (!process.env.DATABASE_URL) {
 }
 
 const port = Number(process.env.PORT ?? 4000);
-const app = createApp();
+const deps = createRealDeps();
+const app = createApp(deps);
 // Express 5 calls this once, with the error if the server could not listen
 // (port in use, no permission). Ignoring it printed "listening" and exited 0.
 const server = app.listen(port, (error?: Error) => {
@@ -34,20 +36,31 @@ const server = app.listen(port, (error?: Error) => {
   console.log(`Backend listening at http://localhost:${port}`);
 });
 
+// Live chat rides on the same port.
+const chatSocket = attachChatSocket(server, {
+  db: deps.chat.db,
+  now: deps.chat.now,
+  origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+});
+deps.chat.publish = chatSocket.publish;
+
 let shuttingDown = false;
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}; closing backend`);
-  server.close(async (error) => {
-    if (error) console.error("Error closing backend server", error);
-    try {
-      await disconnectPrisma();
-    } catch (disconnectError) {
-      console.error("Error disconnecting Prisma", disconnectError);
-      process.exitCode = 1;
-    }
-  });
+  try {
+    // Disconnects the chat sockets and closes the HTTP server with them.
+    await chatSocket.close();
+  } catch (error) {
+    console.error("Error closing backend server", error);
+  }
+  try {
+    await disconnectPrisma();
+  } catch (disconnectError) {
+    console.error("Error disconnecting Prisma", disconnectError);
+    process.exitCode = 1;
+  }
 }
 
 process.once("SIGINT", () => void shutdown("SIGINT"));

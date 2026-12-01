@@ -10,6 +10,8 @@ import type { VerificationDeps } from "./controllers/studentVerification.control
 import type { AdminRouteDeps } from "./routes/admin.route.js";
 import { currentUserId, startSession } from "./routes/auth.route.js";
 import { shareBaseUrlFromEnv } from "./services/uptos/slug.js";
+import { createMailer, emailConfigured, verificationCodeEmail } from "./services/email/mailer.js";
+import type { PasswordResetDeps } from "./controllers/auth.controller.js";
 import type { ChatRouteDeps } from "./routes/chat.route.js";
 import type { DropsRouteDeps } from "./routes/drops.route.js";
 import type { EventsRouteDeps } from "./routes/events.route.js";
@@ -24,7 +26,7 @@ import type { DropsDb } from "./services/drops/db.js";
 import type { ChatDb } from "./services/chat/db.js";
 
 export interface AppDeps {
-  auth: AuthDeps;
+  auth: PasswordResetDeps;
   verification: VerificationRouteDeps;
   events: EventsRouteDeps;
   uptos: UpTosRouteDeps;
@@ -63,6 +65,7 @@ function getPrisma(): PrismaClient {
 export function createRealDeps(): AppDeps {
   const now = () => new Date();
   const sessionUserId = (request: Parameters<typeof currentUserId>[0]) => currentUserId(request, now());
+  const sendEmail = createMailer();
   const sharedDb = new Proxy({}, {
     get: (_target, table: string) => {
       if (table === "$transaction") {
@@ -79,15 +82,22 @@ export function createRealDeps(): AppDeps {
   }) as AuthDb & VerificationDb & EventsDb & UpTosDb & ReportsDb & DropsDb & ChatDb & AdminDb;
 
   return {
-    auth: { db: sharedDb, now } as AuthDeps,
+    auth: {
+      db: sharedDb,
+      now,
+      sendEmail,
+      webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+    } as PasswordResetDeps,
     verification: {
       db: sharedDb,
       now,
       deliverCode: async (email, code) => {
-        if (process.env.NODE_ENV === "production") {
-          throw new Error("Campus verification code delivery is not configured");
+        // No mail account in development: the code goes to this terminal, as before.
+        if (!emailConfigured() && process.env.NODE_ENV !== "production") {
+          console.info(`Campus verification code for ${email}: ${code}`);
+          return;
         }
-        console.info(`Campus verification code for ${email}: ${code}`);
+        await sendEmail(verificationCodeEmail(email, code));
       },
       currentUserId: sessionUserId,
       startSession: (response, userId) => startSession(response, userId, now()),

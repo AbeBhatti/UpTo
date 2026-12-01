@@ -7,7 +7,15 @@ import { signIn } from "../_lib/authApi";
 
 type FieldName = "identifier" | "password";
 
-export function SignInForm({ onSignedIn, onSwitchToSignUp }: { onSignedIn?: (user: Me) => void; onSwitchToSignUp?: () => void }) {
+export function SignInForm({
+  onSignedIn,
+  onSwitchToSignUp,
+  onForgotPassword,
+}: {
+  onSignedIn?: (user: Me) => void;
+  onSwitchToSignUp?: () => void;
+  onForgotPassword?: () => void;
+}) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors<FieldName>>({});
@@ -65,6 +73,13 @@ export function SignInForm({ onSignedIn, onSwitchToSignUp }: { onSignedIn?: (use
         <Button type="submit" block busy={busy} busyLabel="Signing in…">
           Sign in
         </Button>
+        {onForgotPassword ? (
+          <p className={s.footer}>
+            <button type="button" className={s.link} onClick={onForgotPassword}>
+              Forgot your password?
+            </button>
+          </p>
+        ) : null}
       </form>
       {onSwitchToSignUp ? (
         <p className={s.footer}>

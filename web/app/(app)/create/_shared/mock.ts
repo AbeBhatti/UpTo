@@ -429,6 +429,10 @@ function handle(key: RouteKey, path: string, body: Body): ApiResponse<unknown> {
       return ok<Message>(message);
     }
 
+    case "forgotPassword":
+      return ok(null);
+    case "resetPassword":
+      return fail("expired", "Password reset needs the real API.");
     default:
       return fail("server_error", `Mock has no handler for ${key} (${path}).`);
   }
