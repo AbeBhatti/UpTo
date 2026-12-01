@@ -130,6 +130,12 @@ npx tsx --test lab-tests/*.test.ts lab-tests/extra/*.test.ts src/routes/*.test.t
 
 The tests use in-memory fake databases, so they need no database and no `.env`.
 
+## Deploying
+
+The backend runs on Render (`render.yaml`, with the importer and reminder cron
+jobs) and the web app on Vercel. Every environment variable, the costs, backups
+and the dashboard steps are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## What's built
 
 ### Screens

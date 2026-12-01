@@ -1,0 +1,125 @@
+# Render Blueprint for the UpTo backend and its scheduled jobs (WO-2, WO-7).
+# In the Render dashboard: New > Blueprint > this repo. Every secret below is
+# `sync: false`: Render asks for its value when the Blueprint is created, and
+# nothing secret is ever in this file. Steps: docs/DEPLOY.md.
+#
+# Why these choices:
+# - region virginia: next to Supabase us-east-1. Each Home load is ~24
+#   database round trips; 2 ms each instead of 80 ms is the difference between
+#   0.15 s and 5 s under load (see the WO-11 commit).
+# - plan 0.5c-512mb ($7/month, "Starter"), not free: free web services cannot send SMTP on
+#   465/587 (Gmail email, verification codes and password resets would time
+#   out), cannot run a pre-deploy command, and sleep after 15 minutes idle,
+#   which drops every live chat socket. Free works for a demo with those
+#   three things broken; change `plan: free` if that is what the team wants.
+# - The repo root is the working directory, not backend/: this is an npm
+#   workspace and the backend imports packages/contracts. buildFilter keeps
+#   deploys to changes that affect the backend.
+# - npm ci --include=dev: NODE_ENV=production would otherwise skip devDependencies,
+#   and tsx (the start command) and the prisma CLI are devDependencies.
+
+services:
+  - type: web
+    name: upto-backend
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    branch: main
+    buildCommand: npm ci --include=dev && npx prisma generate --schema backend/prisma/schema.prisma
+    # Migrations run once per deploy, before traffic moves, through DIRECT_URL.
+    preDeployCommand: npm run db:migrate -w backend
+    startCommand: npm run start -w backend
+    healthCheckPath: /health
+    # Deploy main only once CI (.github/workflows/ci.yml) has passed on that commit.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - packages/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Render's load balancer plus the web app's /api proxy. Wrong value:
+      # either nothing is rate limited or every student shares one limit.
+      - key: TRUST_PROXY
+        value: "2"
+      # Supabase transaction pooler, port 6543, ending ?pgbouncer=true
+      - key: DATABASE_URL
+        sync: false
+      # Supabase session pooler, port 5432, for migrations only
+      - key: DIRECT_URL
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      # The Vercel URL, e.g. https://upto.vercel.app (CORS, socket origin, share links)
+      - key: WEB_ORIGIN
+        sync: false
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_APP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      # PORT is set by Render; do not add it.
+
+  # LiveWhale import, every 6 hours. New events wait in the admin queue.
+  - type: cron
+    name: upto-import-events
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    branch: main
+    schedule: "0 */6 * * *"
+    buildCommand: npm ci --include=dev && npx prisma generate --schema backend/prisma/schema.prisma
+    startCommand: npm run import:events -w backend
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+  # "Starts within the hour" reminders (WO-14), every 10 minutes. These runs
+  # also keep Supabase's free project from pausing.
+  - type: cron
+    name: upto-event-reminders
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    branch: main
+    schedule: "*/10 * * * *"
+    buildCommand: npm ci --include=dev && npx prisma generate --schema backend/prisma/schema.prisma
+    startCommand: npm run notify:reminders -w backend
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
