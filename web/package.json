@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@sentry/nextjs": "11.21.0",
     "@upto/contracts": "*",
     "@upto/fixtures": "*",
     "maplibre-gl": "6.20.0",

@@ -5,6 +5,7 @@ import { createRealDeps, type AppDeps } from "./deps.js";
 import { EmailDeliveryError } from "./services/email/mailer.js";
 import { adminRouter } from "./routes/admin.route.js";
 import { applyRateLimits } from "./middleware/rateLimit.js";
+import { reportServerError } from "./services/monitoring/sentry.js";
 import { authRouter, sessionGuard } from "./routes/auth.route.js";
 import { chatRouter } from "./routes/chat.route.js";
 import { dropsRouter } from "./routes/drops.route.js";
@@ -46,12 +47,14 @@ function redact(text: string): string {
 /**
  * Every 500 is logged with what was asked and where it broke; the client
  * still only sees the generic envelope. Without this a failure is a bare 500
- * with an empty server log.
+ * with an empty server log. It also goes to Sentry when SENTRY_DSN is set,
+ * scrubbed of credentials there (services/monitoring/sentry.ts).
  */
 function logServerError(error: unknown, request: express.Request): void {
   const route = (request.route as { path?: string } | undefined)?.path;
   const detail = error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error);
   console.error(redact(`[500] ${request.method} ${request.originalUrl}${route ? ` (route ${route})` : ""}\n${detail}`));
+  reportServerError(error, { method: request.method, path: request.path, route });
 }
 
 export function createApp(deps?: AppDeps): express.Express {
