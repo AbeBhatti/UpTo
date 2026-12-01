@@ -13,7 +13,8 @@
     "notify:reminders": "tsx src/services/notifications/cli.ts",
     "sentry:check": "tsx src/services/monitoring/cli.ts",
     "db:migrate": "tsx src/scripts/migrate.ts deploy",
-    "db:status": "tsx src/scripts/migrate.ts status"
+    "db:status": "tsx src/scripts/migrate.ts status",
+    "import:events": "tsx src/services/importer/cli.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

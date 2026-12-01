@@ -29,7 +29,8 @@ export function isTransactionPooler(url: string): boolean {
   }
 }
 
-export function withConnectionLimit(url: string | undefined): string | undefined {
+/** `limit` overrides the default for this pooler; a CLI job that runs one query at a time passes 1. */
+export function withConnectionLimit(url: string | undefined, limit?: number): string | undefined {
   if (!url) return url;
   const pooled = isTransactionPooler(url);
   let result = url;
@@ -38,7 +39,7 @@ export function withConnectionLimit(url: string | undefined): string | undefined
   };
   if (pooled && !/[?&]pgbouncer=/.test(result)) append("pgbouncer=true");
   if (!/[?&]connection_limit=/.test(result)) {
-    append(`connection_limit=${pooled ? TRANSACTION_POOLER_CONNECTION_LIMIT : DEFAULT_CONNECTION_LIMIT}`);
+    append(`connection_limit=${limit ?? (pooled ? TRANSACTION_POOLER_CONNECTION_LIMIT : DEFAULT_CONNECTION_LIMIT)}`);
   }
   return result;
 }

@@ -2,8 +2,8 @@ import { LIVEWHALE_LABEL, parseLiveWhale, type ImportedEvent, type LiveWhaleResp
 
 /**
  * Writes one LiveWhale response through its EventSource (Lab 4: EventSource
- * "type, url", 1..* imported into CampusEvent). Manual only: run from
- * cli.ts; there is no schedule.
+ * "type, url", 1..* imported into CampusEvent). Run from cli.ts, by hand or
+ * on a schedule (`npm run import:events`, a Render Cron Job in production).
  *
  * Re-running is safe. Events are keyed on (sourceId, externalId), which the
  * schema makes unique, so a second import updates rows instead of adding
@@ -44,6 +44,8 @@ export interface ImporterDb {
 export interface ImportResult {
   sourceId: string;
   created: number;
+  /** Titles of the events this run added, for the log. */
+  createdTitles: string[];
   updated: number;
   skipped: Skipped[];
 }
@@ -56,6 +58,7 @@ export async function importLiveWhale(db: ImporterDb, feedUrl: string, response:
   const { events, skipped } = parseLiveWhale(response);
   let created = 0;
   let updated = 0;
+  const createdTitles: string[] = [];
   for (const { externalId, ...columns } of events) {
     const existing = await db.campusEvent.findUnique({
       where: { sourceId_externalId: { sourceId: source.id, externalId } },
@@ -67,9 +70,10 @@ export async function importLiveWhale(db: ImporterDb, feedUrl: string, response:
     } else {
       await db.campusEvent.create({ data: { ...columns, sourceId: source.id, externalId, reviewStatus: "PENDING" } });
       created += 1;
+      createdTitles.push(columns.title);
     }
   }
 
   await db.eventSource.update({ where: { id: source.id }, data: { lastRunAt: now } });
-  return { sourceId: source.id, created, updated, skipped };
+  return { sourceId: source.id, created, createdTitles, updated, skipped };
 }

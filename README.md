@@ -163,12 +163,15 @@ response is `{ ok: true, data }` or `{ ok: false, error: { code, message, field?
 | Up-Tos and polls | `POST /uptos`, `GET /uptos/:id`, `GET /u/:slug`, `POST /uptos/:id/rsvp`, `/uptos/:id/poll`, `/uptos/:id/poll/respond`, `/uptos/:id/report` |
 | Drops | `GET /drops`, `POST /drops`, `/drops/:id/vote`, `/drops/:id/report`, `/drops/rules-agreement` |
 | Chat | `GET`/`POST /chat/rooms`, `PATCH /chat/rooms/:id`, `POST /chat/rooms/:id/members`, `GET`/`POST /chat/rooms/:id/messages`, `POST /chat/rooms/:id/mute`, `POST /chat/messages/:id/report` |
-| Admin | `GET /admin/events/pending`, `POST /admin/events/:id/approve`, `/admin/events/:id/reject`, `GET /admin/reports` |
-| Not implemented (501) | `GET /sources`, `POST /admin/flyer`, `GET /notifications` |
+| Admin | `GET /admin/events/pending`, `POST /admin/events/:id/approve`, `/admin/events/:id/reject`, `GET /admin/reports`, `POST /admin/flyer` (Gemini draft) |
+| Not implemented (501) | `GET /sources` |
 
-Events are also imported from SCU's LiveWhale calendar by hand:
-`npx tsx src/services/importer/cli.ts` (from `backend/`, with the `.env` loaded).
-Imported events arrive pending review.
+Events are also imported from SCU's LiveWhale calendar with
+`npm run import:events -w backend` (reads the root `.env`; `-- --file saved.json`
+imports a saved response). Production runs it on a schedule as a Render Cron
+Job. Imported events arrive pending review; re-running updates rows and keeps
+their review status and going count. Exit codes: 0 imported, 1 import failed,
+2 configuration (no `DATABASE_URL`, bad arguments), 3 calendar unreachable.
 
 ### Tests: 224, all passing
 
@@ -240,8 +243,8 @@ every node covered by a test.
 ## Known limitations
 
 - **Cut deliberately this week:** the Map screen, sockets (chat is REST with
-  refresh), Gemini flyer reading, the scheduled importer (it runs by hand), and
-  notifications.
+  refresh) and notifications. (Gemini flyer reading and a schedulable importer
+  have since landed: WO-15, WO-7.)
 - **Still 501:** `GET /sources`. `POST /admin/flyer` needs `GEMINI_API_KEY` (503 without it) and returns a draft only: saving it as a pending event needs a create route in `packages/contracts`.
 - **`UpTo.contact`** is stored and validated, but `packages/contracts` does not
   include it yet, so the API does not return it and the share page cannot show it.
