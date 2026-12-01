@@ -37,18 +37,17 @@ docs/                 PROJECT.md, the lab PDFs, reference screenshots
 - Node 20.12 or newer (the servers use `process.loadEnvFile`) and npm 10+
 - A PostgreSQL database. The team uses Supabase; any Postgres works.
 
-> **Linux and Windows: use `npm install`, not `npm ci`.** `package-lock.json`
-> was generated on macOS and lists only the macOS builds of platform-specific
-> packages (TypeScript's native compiler, esbuild, sharp). On Linux or Windows,
-> `npm ci` installs exactly that list, and tools then fail with an unresolved
-> platform package; for example `tsc` fails on Linux with
-> `Unable to resolve @typescript/typescript-linux-x64`. `npm install` resolves
-> the right builds for your machine.
+> `package-lock.json` lists every platform's build of the platform-specific
+> packages (TypeScript's native compiler, esbuild, sharp, Next's compiler), so
+> `npm ci` and `npm install` both work on macOS, Linux and Windows. CI
+> (`.github/workflows/ci.yml`) runs `npm ci` on Linux on every push. If you
+> add a dependency on a Mac and CI then fails on a missing `-linux-x64`
+> package, see the WO-19 commit for how the lockfile was repaired.
 
 ### 1. Install and configure
 
 ```bash
-npm install                      # every workspace (macOS: npm ci also works)
+npm install                      # every workspace (npm ci also works)
 cp .env.example .env             # at the REPO ROOT, not backend/
 ```
 
@@ -255,4 +254,3 @@ every node covered by a test.
   forward the visitor's session cookie to the API. That works while the web app
   and the API share a host (as `localhost:3000` and `localhost:4000` do); a
   deployment on separate domains needs another approach.
-- **Platform lockfile:** see the Linux and Windows warning under Prerequisites.
