@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import type { Me, SignUpRequest } from "@upto/contracts";
 import { Banner, Button, Field, Panel, formStyles as s, type FieldErrors } from "../../create/_shared/form";
 import { signUp } from "../_lib/authApi";
@@ -119,6 +120,18 @@ export function SignUpForm({ onSignedUp, onSwitchToSignIn }: { onSignedUp?: (use
             <input {...a} className={s.input} type="password" autoComplete="new-password" value={values.password} onChange={set("password")} />
           )}
         </Field>
+
+        <p className={s.hint}>
+          By creating an account you agree to the{" "}
+          <Link className={s.link} href="/terms" target="_blank">
+            terms of use
+          </Link>{" "}
+          and{" "}
+          <Link className={s.link} href="/privacy" target="_blank">
+            privacy policy
+          </Link>
+          .
+        </p>
 
         <Button type="submit" block busy={busy} busyLabel="Creating account…">
           Create account

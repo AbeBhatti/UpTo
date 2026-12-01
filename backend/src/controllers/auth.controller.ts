@@ -6,6 +6,7 @@ import { isUniqueClash, type UserRow } from "../services/verification/db.js";
 import { compareSecret, hashSecret } from "../services/verification/hashing.js";
 import { toMe } from "../services/verification/users.js";
 import { emailSchema, googleSignInSchema, passwordSchema, signInSchema, signUpSchema } from "../validators/auth.validator.js";
+import { deleteAccountSchema, updateProfileSchema } from "../validators/profile.validator.js";
 
 /**
  * Accounts: sign up, sign in, sessions, /auth/me, sign out.
@@ -23,7 +24,16 @@ export interface AuthDb {
     findFirst(args: { where: Filter }): Promise<UserRow | null>;
     create(args: { data: Filter }): Promise<UserRow>;
     update(args: { where: { id: string; passwordHash?: string | null }; data: Filter }): Promise<UserRow>;
+    delete(args: { where: { id: string } }): Promise<UserRow>;
   };
+  attendance: {
+    findMany(args: { where: Filter; select: { campusEventId: true } }): Promise<Array<{ campusEventId: string }>>;
+    count(args: { where: Filter }): Promise<number>;
+  };
+  campusEvent: {
+    update(args: { where: { id: string }; data: { goingCount: number } }): Promise<unknown>;
+  };
+  $transaction<T>(fn: (tx: AuthDb) => Promise<T>): Promise<T>;
 }
 
 export interface AuthDeps {
@@ -333,4 +343,66 @@ export async function resetPassword(deps: PasswordResetDeps, body: unknown): Pro
     reply: { status: 200, body: { ok: true, data: { user: toMe(updated) } } },
     passwordVersion: passwordVersion(updated.passwordHash),
   };
+}
+
+// ---------------------------------------------------------------------------
+// PATCH /auth/me — display name and avatar seed (WO-21)
+//
+// Username, email, phone and the verification fields are deliberately not
+// editable here; the strict schema turns any of them into a 400.
+// ---------------------------------------------------------------------------
+
+export async function updateMe(deps: AuthDeps, userId: string | null, body: unknown): Promise<Reply<AuthResponse>> {
+  if (userId === null) return fail(401, "unauthorized", "Sign in first.");
+  const parsed = updateProfileSchema.safeParse(body);
+  if (!parsed.success) {
+    const { message, field } = firstIssue(parsed.error);
+    return fail(400, "invalid_request", message, field);
+  }
+  const existing = await deps.db.user.findUnique({ where: { id: userId } });
+  if (existing === null) return fail(401, "unauthorized", "Sign in first.");
+
+  const data: Filter = {};
+  if (parsed.data.name !== undefined) data.name = parsed.data.name;
+  if (parsed.data.avatarSeed !== undefined) data.avatarSeed = parsed.data.avatarSeed;
+  const user = await deps.db.user.update({ where: { id: userId }, data });
+  return { status: 200, body: { ok: true, data: { user: toMe(user) } } };
+}
+
+// ---------------------------------------------------------------------------
+// POST /auth/delete — permanent account deletion (WO-16)
+//
+// Every table that points at User cascades (schema.prisma), so deleting the
+// row removes RSVPs, Up-Tos, drops, votes, poll answers, chat memberships and
+// messages, reports, notifications, push subscriptions and verification state.
+//
+// CampusEvent.goingCount is denormalised, and a cascade does not touch it, so
+// the events this user was GOING to are recomputed in the same transaction.
+// ---------------------------------------------------------------------------
+
+export async function deleteAccount(deps: AuthDeps, userId: string | null, body: unknown): Promise<Reply<null>> {
+  if (userId === null) return fail(401, "unauthorized", "Sign in first.");
+  const parsed = deleteAccountSchema.safeParse(body);
+  if (!parsed.success) {
+    const { message, field } = firstIssue(parsed.error);
+    return fail(400, "invalid_request", message, field);
+  }
+  const user = await deps.db.user.findUnique({ where: { id: userId } });
+  if (user === null) return fail(401, "unauthorized", "Sign in first.");
+  if (user.passwordHash === null || !(await compareSecret(parsed.data.password, user.passwordHash))) {
+    return fail(401, "unauthorized", "That password isn't right.", "password");
+  }
+
+  await deps.db.$transaction(async (tx) => {
+    const going = await tx.attendance.findMany({
+      where: { userId, status: "GOING" },
+      select: { campusEventId: true },
+    });
+    await tx.user.delete({ where: { id: userId } });
+    for (const { campusEventId } of going) {
+      const goingCount = await tx.attendance.count({ where: { campusEventId, status: "GOING" } });
+      await tx.campusEvent.update({ where: { id: campusEventId }, data: { goingCount } });
+    }
+  });
+  return { status: 200, body: { ok: true, data: null } };
 }

@@ -162,6 +162,25 @@ export interface ResetPasswordRequest {
   password: string; // same rules as sign-up: 6 to 128 characters
 }
 
+/**
+ * PATCH /auth/me. Same limits as sign-up: name trimmed 1 to 80, avatar seed
+ * at most 64 (null clears it). At least one field. Usernames are not
+ * editable: they are unique and appear in other people's chat history.
+ */
+export interface UpdateProfileRequest {
+  name?: string;
+  avatarSeed?: string | null;
+}
+
+/**
+ * POST /auth/delete. Permanently deletes the signed-in account and everything
+ * that belongs to it. The password is asked for again so a borrowed, signed-in
+ * laptop cannot delete someone's account in one click.
+ */
+export interface DeleteAccountRequest {
+  password: string;
+}
+
 // ---------------------------------------------------------------------------
 // Verification (Lab 6)
 // ---------------------------------------------------------------------------
@@ -227,6 +246,8 @@ export interface CampusEvent {
 export type EventWindow = "now" | "today" | "week" | "quarter" | "past";
 
 export interface ListEventsQuery {
+  /** Optional search across event title, location, and organizer. */
+  q?: string;
   when?: EventWindow;
   category?: CategoryKey;
   /** Discover's SHOW ME rail. */
@@ -495,6 +516,30 @@ export interface Notification {
   createdAt: IsoDateTime;
 }
 
+export interface ListNotificationsResponse {
+  notifications: Notification[];
+  unreadCount: number;
+}
+
+/**
+ * GET /notifications/push/key. The VAPID public key a browser needs to
+ * subscribe. Null when the server has no keys configured, in which case the
+ * client hides the "turn on" control rather than offering something broken.
+ */
+export interface PushKeyResponse {
+  publicKey: string | null;
+}
+
+/** The browser's PushSubscription.toJSON(), narrowed to what the server stores. */
+export interface PushSubscribeRequest {
+  endpoint: string; // https URL, max 2048
+  keys: { p256dh: string; auth: string };
+}
+
+export interface PushUnsubscribeRequest {
+  endpoint: string;
+}
+
 // ---------------------------------------------------------------------------
 // The route table, as types. Import this in both the client and the server so
 // a path typo is a compile error rather than a 404 found on integration day.
@@ -505,6 +550,8 @@ export const ROUTES = {
   signIn: "POST /auth/signin",
   googleSignIn: "POST /auth/google",
   me: "GET /auth/me",
+  updateMe: "PATCH /auth/me",
+  deleteAccount: "POST /auth/delete",
   signOut: "POST /auth/signout",
   forgotPassword: "POST /auth/forgot",
   resetPassword: "POST /auth/reset",
@@ -550,6 +597,10 @@ export const ROUTES = {
   listReports: "GET /admin/reports",
 
   listNotifications: "GET /notifications",
+  markNotificationsRead: "POST /notifications/read",
+  pushKey: "GET /notifications/push/key",
+  pushSubscribe: "POST /notifications/push/subscribe",
+  pushUnsubscribe: "POST /notifications/push/unsubscribe",
 } as const;
 
 export type RouteKey = keyof typeof ROUTES;

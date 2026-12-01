@@ -25,8 +25,10 @@ import type {
   AuthResponse,
   ConfirmCodeResponse,
   ErrorCode,
+  ListNotificationsResponse,
   Me,
   Message,
+  Notification,
   Room,
   RouteKey,
   SendCodeResponse,
@@ -71,6 +73,25 @@ const adminState = {
   events: new Map<string, CampusEvent>(
     [...EVENTS.filter((e) => e.reviewStatus === "PENDING"), ...extraPending].map((e) => [e.id, e]),
   ),
+};
+
+// ----- Profile and notifications (WO-14, WO-16, WO-21) ---------------------
+// "Me" can be edited, signed out and deleted in this tab. Fixture mode has no
+// push service, so the key is null and the Notifications toggle explains why.
+const profileState = {
+  me: { ...ME } as Me,
+  signedIn: true,
+  notifications: [
+    {
+      id: "ntf_mock_1",
+      kind: "event_reminder",
+      title: `${EVENTS[0]?.title ?? "Boba social"} starts soon`,
+      body: "Reminder for an event you're going to",
+      href: `/discover?event=${EVENTS[0]?.id ?? ""}`,
+      readAt: null,
+      createdAt: new Date(Date.parse(NOW) - 12 * 60_000).toISOString(),
+    },
+  ] as Notification[],
 };
 
 // ----- Chat ----------------------------------------------------------------
@@ -228,6 +249,8 @@ function handle(key: RouteKey, path: string, body: Body): ApiResponse<unknown> {
         email: body.email ? String(body.email).toLowerCase() : null,
         phone: body.phone ? String(body.phone) : null,
       });
+      profileState.me = user;
+      profileState.signedIn = true;
       return ok<AuthResponse>({ user });
     }
 
@@ -235,8 +258,11 @@ function handle(key: RouteKey, path: string, body: Body): ApiResponse<unknown> {
       const bad = strict(body, ["identifier", "password"]);
       if (bad) return fail("invalid_request", bad);
       const id = String(body.identifier ?? "").toLowerCase();
-      if ((id === ME.username || id === ME.email) && String(body.password ?? "").length >= 6)
-        return ok<AuthResponse>({ user: { ...ME, isVerifiedStudent: false, campusEmail: null, classOf: null } });
+      if ((id === ME.username || id === ME.email) && String(body.password ?? "").length >= 6) {
+        profileState.signedIn = true;
+        profileState.me = { ...ME, isVerifiedStudent: false, campusEmail: null, classOf: null };
+        return ok<AuthResponse>({ user: profileState.me });
+      }
       return fail("unauthorized", "That username or password doesn't match.");
     }
 
@@ -366,7 +392,64 @@ function handle(key: RouteKey, path: string, body: Body): ApiResponse<unknown> {
       return ok<Report[]>(mockReports());
 
     case "me":
-      return ok<AuthResponse>({ user: ME });
+      if (!profileState.signedIn) return fail("unauthorized", "Sign in first.");
+      return ok<AuthResponse>({ user: profileState.me });
+
+    case "updateMe": {
+      if (!profileState.signedIn) return fail("unauthorized", "Sign in first.");
+      const bad = strict(body, ["name", "avatarSeed"]);
+      if (bad) return fail("invalid_request", bad);
+      if (body.name === undefined && body.avatarSeed === undefined) return fail("invalid_request", "Nothing to update");
+      const next = { ...profileState.me };
+      if (body.name !== undefined) {
+        const name = String(body.name).trim();
+        if (!name) return fail("invalid_request", "Name is required", "name");
+        if (name.length > 80) return fail("invalid_request", "Name must be at most 80 characters", "name");
+        next.name = name;
+      }
+      if (body.avatarSeed !== undefined) {
+        const seed = body.avatarSeed === null ? "" : String(body.avatarSeed);
+        if (seed.length > 64) return fail("invalid_request", "Avatar seed must be at most 64 characters", "avatarSeed");
+        next.avatarSeed = seed.trim() === "" ? null : seed;
+      }
+      profileState.me = next;
+      return ok<AuthResponse>({ user: next });
+    }
+
+    case "deleteAccount": {
+      if (!profileState.signedIn) return fail("unauthorized", "Sign in first.");
+      const bad = strict(body, ["password"]);
+      if (bad) return fail("invalid_request", bad);
+      if (String(body.password ?? "").length < 6) return fail("unauthorized", "That password isn't right.", "password");
+      profileState.signedIn = false;
+      return ok(null);
+    }
+
+    case "signOut":
+      profileState.signedIn = false;
+      return ok(null);
+
+    case "listNotifications": {
+      if (!profileState.signedIn) return fail("unauthorized", "Sign in first.");
+      const unreadCount = profileState.notifications.filter((item) => item.readAt === null).length;
+      return ok<ListNotificationsResponse>({ notifications: profileState.notifications, unreadCount });
+    }
+
+    case "markNotificationsRead": {
+      if (!profileState.signedIn) return fail("unauthorized", "Sign in first.");
+      const at = new Date().toISOString();
+      profileState.notifications = profileState.notifications.map((item) => ({ ...item, readAt: item.readAt ?? at }));
+      return ok(null);
+    }
+
+    case "pushKey":
+      return ok({ publicKey: null });
+
+    case "pushSubscribe":
+      return fail("invalid_request", "Notifications aren't available yet.");
+
+    case "pushUnsubscribe":
+      return ok(null);
 
     case "listRooms": {
       const rooms = [...chatState.rooms.values()].sort((a, b) =>

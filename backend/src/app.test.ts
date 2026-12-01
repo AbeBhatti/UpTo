@@ -31,6 +31,7 @@ const fakeDeps = {
   drops: { db: emptyDb, now, currentUserId: () => null },
   chat: { db: emptyDb, now, currentUserId: () => null },
   admin: { db: emptyDb, now, currentUserId: () => null },
+  notifications: { db: emptyDb, now, currentUserId: () => null, vapidPublicKey: null },
 } as unknown as AppDeps;
 
 const app = createApp(fakeDeps);
@@ -58,8 +59,9 @@ test("GET /health returns the healthy envelope", async () => {
 
 test("implemented routes use their routers and unimplemented routes stay stubbed", async () => {
   const served = app.locals.servedRouteDefinitions as Set<string>;
-  // 36, plus forgot password, reset password and the chat socket token.
-  assert.equal(served.size, 39);
+  // 43 (with profile editing, account deletion and notifications), plus forgot
+  // password, reset password and the chat socket token.
+  assert.equal(served.size, 46);
 
   const eventsResponse = await fetch(`${baseUrl}/events`);
   assert.equal(eventsResponse.status, 200);

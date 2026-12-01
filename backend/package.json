@@ -9,7 +9,8 @@
     "build": "tsc -p .",
     "typecheck": "tsc --noEmit -p .",
     "prisma:validate": "prisma validate --schema prisma/schema.prisma",
-    "test:lab": "tsx --test --test-reporter=spec lab-tests/*.test.ts"
+    "test:lab": "tsx --test --test-reporter=spec lab-tests/*.test.ts",
+    "notify:reminders": "tsx src/services/notifications/cli.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
@@ -19,6 +20,7 @@
     "express-rate-limit": "8.7.5",
     "nodemailer": "^7.0.13",
     "socket.io": "4.8.4",
+    "web-push": "^3.6.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -26,6 +28,7 @@
     "@types/express": "5.0.6",
     "@types/node": "26.6.6",
     "@types/nodemailer": "^8.0.2",
+    "@types/web-push": "^3.6.4",
     "prisma": "6.19.3",
     "socket.io-client": "4.8.4",
     "tsx": "4.23.15",

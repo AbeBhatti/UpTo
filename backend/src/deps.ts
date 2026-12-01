@@ -13,6 +13,9 @@ import { shareBaseUrlFromEnv } from "./services/uptos/slug.js";
 import { createMailer, emailConfigured, verificationCodeEmail } from "./services/email/mailer.js";
 import type { PasswordResetDeps } from "./controllers/auth.controller.js";
 import type { ChatRouteDeps } from "./routes/chat.route.js";
+import type { NotificationsRouteDeps } from "./routes/notifications.route.js";
+import { vapidFromEnv } from "./services/notifications/push.js";
+import type { NotificationsDb } from "./services/notifications/db.js";
 import type { DropsRouteDeps } from "./routes/drops.route.js";
 import type { EventsRouteDeps } from "./routes/events.route.js";
 import type { UpTosRouteDeps } from "./routes/uptos.route.js";
@@ -33,6 +36,7 @@ export interface AppDeps {
   drops: DropsRouteDeps;
   chat: ChatRouteDeps;
   admin: AdminRouteDeps;
+  notifications: NotificationsRouteDeps;
 }
 
 let prisma: PrismaClient | undefined;
@@ -79,7 +83,7 @@ export function createRealDeps(): AppDeps {
         },
       });
     },
-  }) as AuthDb & VerificationDb & EventsDb & UpTosDb & ReportsDb & DropsDb & ChatDb & AdminDb;
+  }) as AuthDb & VerificationDb & EventsDb & UpTosDb & ReportsDb & DropsDb & ChatDb & AdminDb & NotificationsDb;
 
   return {
     auth: {
@@ -107,6 +111,12 @@ export function createRealDeps(): AppDeps {
     drops: { db: sharedDb, now, currentUserId: sessionUserId } as DropsRouteDeps,
     chat: { db: sharedDb, now, currentUserId: sessionUserId } as ChatRouteDeps,
     admin: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as AdminRouteDeps,
+    notifications: {
+      db: sharedDb,
+      now,
+      currentUserId: sessionUserId,
+      vapidPublicKey: vapidFromEnv()?.publicKey ?? null,
+    } as NotificationsRouteDeps,
   };
 }
 

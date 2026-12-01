@@ -1,9 +1,9 @@
-import { VerifyFlow } from "./_components/VerifyFlow";
+import { ProfileScreen } from "./_components/ProfileScreen";
 
 export default function ProfilePage() {
   return (
     <section className="placeholder-page">
-      <VerifyFlow />
+      <ProfileScreen />
     </section>
   );
 }

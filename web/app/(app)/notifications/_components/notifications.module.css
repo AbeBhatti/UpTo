@@ -1,0 +1,109 @@
+/* Notifications screen (WO-14). Tokens only: no hex, no raw pixels. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-section-gap);
+  width: 100%;
+  max-width: var(--up-size-readable-width);
+}
+
+.toggleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--up-space-s12);
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s4);
+  min-width: 0;
+}
+
+.toggleTitle {
+  font-size: var(--up-type-headline-size);
+  font-weight: var(--up-type-headline-weight);
+}
+
+.toggleHint {
+  font-size: var(--up-type-body-size);
+  color: var(--up-text-secondary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  border-top: var(--up-stroke-hairline) solid var(--up-border);
+}
+
+.item:first-child {
+  border-top: none;
+}
+
+.itemLink {
+  display: flex;
+  gap: var(--up-space-s12);
+  padding: var(--up-space-row-padding) 0;
+  color: inherit;
+  text-decoration: none;
+  min-height: var(--up-size-tap-target);
+}
+
+.itemLink:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--up-space-s4) var(--up-primary-ring);
+  border-radius: var(--up-radius-compact);
+}
+
+.dot {
+  flex: none;
+  inline-size: var(--up-space-s8);
+  block-size: var(--up-space-s8);
+  margin-top: var(--up-space-s8);
+  border-radius: var(--up-radius-pill);
+  background: transparent;
+}
+
+.unread .dot {
+  background: var(--up-primary);
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s4);
+  min-width: 0;
+}
+
+.itemTitle {
+  font-size: var(--up-type-headline-size);
+  font-weight: var(--up-type-headline-weight);
+  overflow-wrap: anywhere;
+}
+
+.itemBody {
+  font-size: var(--up-type-body-size);
+  color: var(--up-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.itemTime {
+  font-size: var(--up-type-footnote-size);
+  font-weight: var(--up-type-footnote-weight);
+  color: var(--up-text-tertiary);
+}
+
+.empty {
+  margin: 0;
+  font-size: var(--up-type-body-size);
+  color: var(--up-text-secondary);
+}

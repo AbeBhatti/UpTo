@@ -1,0 +1,102 @@
+/* Privacy policy and terms (WO-16). Outside the app shell, readable width. Tokens only. */
+
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  padding: var(--up-space-gutter);
+  font-family: var(--up-font-sans);
+  color: var(--up-text);
+}
+
+.doc {
+  width: 100%;
+  max-width: var(--up-size-readable-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s24);
+  font-size: var(--up-type-body-size);
+  line-height: 1.6;
+}
+
+.back {
+  color: var(--up-primary-text);
+  font-size: var(--up-type-body-size);
+  text-underline-offset: var(--up-space-s4);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--up-type-display-hero-size);
+  font-weight: var(--up-type-display-hero-weight);
+  letter-spacing: var(--up-type-display-hero-tracking);
+  line-height: 1.15;
+}
+
+.updated {
+  margin: 0;
+  color: var(--up-text-tertiary);
+  font-size: var(--up-type-footnote-size);
+  font-weight: var(--up-type-footnote-weight);
+}
+
+.summary {
+  margin: 0;
+  padding: var(--up-space-s16);
+  background: var(--up-surface-sheet);
+  border: var(--up-stroke-hairline) solid var(--up-border);
+  border-radius: var(--up-radius-card);
+  color: var(--up-text-secondary);
+}
+
+.doc section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s8);
+  scroll-margin-top: var(--up-space-gutter);
+}
+
+.doc h2 {
+  margin: 0;
+  font-size: var(--up-type-title1-size);
+  font-weight: var(--up-type-title1-weight);
+  letter-spacing: var(--up-type-title1-tracking);
+  line-height: 1.2;
+}
+
+.doc h3 {
+  margin: 0;
+  font-size: var(--up-type-headline-size);
+  font-weight: var(--up-type-headline-weight);
+}
+
+.doc p,
+.doc ul {
+  margin: 0;
+  color: var(--up-text-secondary);
+}
+
+.doc ul {
+  padding-inline-start: var(--up-space-s24);
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s4);
+}
+
+.doc strong {
+  color: var(--up-text);
+  font-weight: var(--up-type-headline-weight);
+}
+
+.doc a {
+  color: var(--up-primary-text);
+  text-underline-offset: var(--up-space-s4);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--up-space-s16);
+  padding-top: var(--up-space-s16);
+  border-top: var(--up-stroke-hairline) solid var(--up-border);
+}

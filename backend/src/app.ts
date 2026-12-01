@@ -9,6 +9,7 @@ import { authRouter, sessionGuard } from "./routes/auth.route.js";
 import { chatRouter } from "./routes/chat.route.js";
 import { dropsRouter } from "./routes/drops.route.js";
 import { eventsRouter } from "./routes/events.route.js";
+import { notificationsRouter } from "./routes/notifications.route.js";
 import { studentVerificationRouter } from "./routes/studentVerification.route.js";
 import { uptosRouter } from "./routes/uptos.route.js";
 
@@ -75,6 +76,7 @@ export function createApp(deps?: AppDeps): express.Express {
     chatRouter(dependencies.chat),
     // POST /admin/flyer has no handler here, so it keeps its 501 stub: Gemini is cut.
     adminRouter(dependencies.admin),
+    notificationsRouter(dependencies.notifications),
   ];
   for (const router of routers) app.use(router);
 
