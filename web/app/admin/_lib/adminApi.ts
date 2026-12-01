@@ -6,7 +6,7 @@
  *   - approve / reject return the updated CampusEvent
  *   - GET /admin/reports returns Report[]  (a { reports } wrapper is also accepted)
  */
-import type { ApiResponse, CampusEvent, FlyerUploadResponse, PendingEventsResponse, Report } from "@upto/contracts";
+import type { ApiResponse, CampusEvent, FlyerUploadResponse, ListEventsResponse, PendingEventsResponse, Report } from "@upto/contracts";
 import { apiBaseUrl } from "@/lib/dataSource";
 import { DEVICE_HEADER, call, deviceId, isMockApi, resolveRoute } from "../../(app)/create/_shared/api";
 
@@ -15,6 +15,42 @@ export const listPendingEvents = () => call<PendingEventsResponse>("pendingEvent
 export const approveEvent = (id: string) => call<CampusEvent>("approveEvent", { params: { id } });
 
 export const rejectEvent = (id: string) => call<CampusEvent>("rejectEvent", { params: { id } });
+
+/** How many pages of GET /events the live list reads: 500 events is far past a quarter of SCU's feed. */
+const LIVE_PAGES = 5;
+
+/**
+ * Every event students can see right now (approved and not over), for the
+ * console's Remove list. Imports and Up-Tos go live without review, so this is
+ * where an admin takes one down; Remove is rejectEvent, the same move as the
+ * pending queue's Reject.
+ */
+export async function listLiveEvents(): Promise<ApiResponse<CampusEvent[]>> {
+  if (isMockApi) return { ok: true, data: [] };
+  const all: CampusEvent[] = [];
+  let cursor: string | null = null;
+  try {
+    for (let page = 0; page < LIVE_PAGES; page += 1) {
+      const query = new URLSearchParams({ limit: "100" });
+      if (cursor) query.set("cursor", cursor);
+      const res = await fetch(`${apiBaseUrl()}/events?${query.toString()}`, {
+        credentials: "include",
+        headers: { [DEVICE_HEADER]: deviceId() },
+      });
+      const json = (await res.json().catch(() => null)) as ApiResponse<ListEventsResponse> | null;
+      if (!json || !("ok" in json)) {
+        return { ok: false, error: { code: "server_error", message: `Unexpected response from the server (${res.status}).` } };
+      }
+      if (!json.ok) return json;
+      all.push(...json.data.events);
+      cursor = json.data.nextCursor;
+      if (!cursor) break;
+    }
+    return { ok: true, data: all };
+  } catch {
+    return { ok: false, error: { code: "server_error", message: "Couldn't reach UpTo. Check your connection and try again." } };
+  }
+}
 
 export async function listReports(): Promise<ApiResponse<Report[]>> {
   const res = await call<Report[] | { reports: Report[] }>("listReports");

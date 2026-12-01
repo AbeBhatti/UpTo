@@ -85,7 +85,10 @@ export interface UpTosDb {
       published: boolean;
       publishedAt: Date | null;
     }
-  >;
+  > & {
+    /** Only to undo a create whose feed listing failed. */
+    delete(args: { where: { id: string } }): Promise<UpToRow>;
+  };
   upToRsvp: Table<UpToRsvpRow, { upToId: string; userId: string; anonymous: boolean }> & {
     upsert(args: {
       where: { upToId_userId: { upToId: string; userId: string } };

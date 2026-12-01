@@ -304,10 +304,105 @@ export interface CreateUpToRequest {
   title: string;
   description?: string | null;
   scheduledAt: IsoDateTime;
+  /** Free text. With placeId, the server rebuilds it from the place and room. */
   location: string;
+  /** One of CAMPUS_PLACES. The server sets location, lat and lng from it. */
+  placeId?: string;
+  /** Room or spot inside the place, e.g. "Room 204". Max 40. */
+  room?: string;
   lat?: number;
   lng?: number;
   publish?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Campus places: the Create form's location dropdown, and where its map pins go.
+//
+// Coordinates are building centres from OpenStreetMap (buildings) and SCU's own
+// events feed (outdoor spots). The server trusts only this list: a placeId
+// that is not here is a 400, and the pin always comes from here.
+// ---------------------------------------------------------------------------
+
+export type CampusPlaceGroup = "Academic" | "Student life" | "Residence halls" | "Athletics" | "Arts" | "Outdoors";
+
+export interface CampusPlace {
+  id: string;
+  name: string;
+  group: CampusPlaceGroup;
+  lat: number;
+  lng: number;
+}
+
+/** Not a place: the Create form's "Somewhere else", which takes free text and gets no pin. */
+export const OTHER_PLACE_ID = "other";
+
+export const CAMPUS_PLACES: readonly CampusPlace[] = [
+  { id: "admissions", name: "Admission & Enrollment Services", group: "Academic", lat: 37.34988, lng: -121.93882 },
+  { id: "alameda-hall", name: "Alameda Hall", group: "Academic", lat: 37.34666, lng: -121.93681 },
+  { id: "alumni-science", name: "Alumni Science Hall", group: "Academic", lat: 37.35077, lng: -121.9411 },
+  { id: "bergin-hall", name: "Bergin Hall", group: "Academic", lat: 37.34866, lng: -121.93937 },
+  { id: "charney-hall", name: "Charney Hall", group: "Academic", lat: 37.35125, lng: -121.9386 },
+  { id: "daly-science", name: "Daly Science Center", group: "Academic", lat: 37.35043, lng: -121.94087 },
+  { id: "dowd-art", name: "Edward M. Dowd Art and Art History", group: "Academic", lat: 37.3512, lng: -121.9413 },
+  { id: "guadalupe-hall", name: "Guadalupe Hall", group: "Academic", lat: 37.35063, lng: -121.93418 },
+  { id: "heafey-hall", name: "Heafey Hall", group: "Academic", lat: 37.3491, lng: -121.93965 },
+  { id: "kenna-hall", name: "Kenna Hall", group: "Academic", lat: 37.34843, lng: -121.93998 },
+  { id: "learning-commons", name: "Learning Commons and Library", group: "Academic", lat: 37.34836, lng: -121.93795 },
+  { id: "loyola-hall", name: "Loyola Hall", group: "Academic", lat: 37.34591, lng: -121.9331 },
+  { id: "lucas-hall", name: "Lucas Hall", group: "Academic", lat: 37.3511, lng: -121.93969 },
+  { id: "oconnor-hall", name: "O'Connor Hall", group: "Academic", lat: 37.34994, lng: -121.94162 },
+  { id: "ricard-observatory", name: "Ricard Memorial Observatory", group: "Academic", lat: 37.34784, lng: -121.94111 },
+  { id: "st-josephs-hall", name: "Saint Joseph's Hall", group: "Academic", lat: 37.34881, lng: -121.94098 },
+  { id: "scdi", name: "Sobrato Campus for Discovery and Innovation (SCDI)", group: "Academic", lat: 37.34915, lng: -121.93851 },
+  { id: "vari-hall", name: "Vari Hall", group: "Academic", lat: 37.35053, lng: -121.93934 },
+  { id: "varsi-hall", name: "Varsi Hall", group: "Academic", lat: 37.34817, lng: -121.94157 },
+  { id: "walsh-admin", name: "Walsh Administration Building", group: "Academic", lat: 37.34937, lng: -121.9403 },
+
+  { id: "adobe-lodge", name: "Adobe Lodge", group: "Student life", lat: 37.34861, lng: -121.94188 },
+  { id: "benson", name: "Benson Memorial Center", group: "Student life", lat: 37.34767, lng: -121.93945 },
+  { id: "bookstore", name: "Bronco Corner Bookstore", group: "Student life", lat: 37.34774, lng: -121.93885 },
+  { id: "cowell-center", name: "Cowell Center", group: "Student life", lat: 37.3482, lng: -121.93565 },
+  { id: "donohoe-alumni", name: "Donohoe Alumni House", group: "Student life", lat: 37.34815, lng: -121.9406 },
+  { id: "locatelli", name: "Locatelli Center", group: "Student life", lat: 37.34985, lng: -121.93524 },
+  { id: "mission-church", name: "Mission Santa Clara de Asís", group: "Student life", lat: 37.34935, lng: -121.94161 },
+  { id: "shapell-lounge", name: "Shapell Lounge", group: "Student life", lat: 37.34813, lng: -121.93906 },
+  { id: "the-garage", name: "The Garage", group: "Student life", lat: 37.35228, lng: -121.9415 },
+
+  { id: "campisi-hall", name: "Campisi Residence Hall", group: "Residence halls", lat: 37.34784, lng: -121.93666 },
+  { id: "casa-italiana", name: "Casa Italiana Residence Hall", group: "Residence halls", lat: 37.34692, lng: -121.93518 },
+  { id: "dunne-hall", name: "Dunne Residence Hall", group: "Residence halls", lat: 37.34688, lng: -121.94106 },
+  { id: "finn-hall", name: "Finn Residence Hall", group: "Residence halls", lat: 37.34607, lng: -121.93576 },
+  { id: "graham-hall", name: "Graham Residence Hall", group: "Residence halls", lat: 37.34742, lng: -121.93739 },
+  { id: "mclaughlin-walsh", name: "McLaughlin-Walsh Residence Hall", group: "Residence halls", lat: 37.34749, lng: -121.94095 },
+  { id: "nobili-hall", name: "Nobili Residence Hall", group: "Residence halls", lat: 37.34895, lng: -121.94241 },
+  { id: "st-clare-hall", name: "Saint Clare Hall", group: "Residence halls", lat: 37.35255, lng: -121.9418 },
+  { id: "sanfilippo-hall", name: "Sanfilippo Residence Hall", group: "Residence halls", lat: 37.34766, lng: -121.93614 },
+  { id: "sobrato-hall", name: "Sobrato Residence Hall", group: "Residence halls", lat: 37.34678, lng: -121.93607 },
+  { id: "swig-hall", name: "Swig Residence Hall", group: "Residence halls", lat: 37.34707, lng: -121.94032 },
+  { id: "university-square", name: "University Square", group: "Residence halls", lat: 37.35068, lng: -121.94304 },
+
+  { id: "athletic-excellence", name: "Athletic Excellence Center", group: "Athletics", lat: 37.3487, lng: -121.93448 },
+  { id: "leavey-center", name: "Leavey Event Center", group: "Athletics", lat: 37.34917, lng: -121.93523 },
+  { id: "malley-center", name: "Malley Center", group: "Athletics", lat: 37.3486, lng: -121.93674 },
+  { id: "stevens-soccer", name: "Stevens Soccer Training Center", group: "Athletics", lat: 37.35013, lng: -121.9356 },
+
+  { id: "de-saisset", name: "de Saisset Museum", group: "Arts", lat: 37.34995, lng: -121.94062 },
+  { id: "mayer-theatre", name: "Louis B. Mayer Theatre", group: "Arts", lat: 37.34963, lng: -121.94259 },
+  { id: "music-dance", name: "Music and Dance Facility", group: "Arts", lat: 37.3502, lng: -121.9426 },
+
+  { id: "bellomy-field", name: "Bellomy Field", group: "Outdoors", lat: 37.3515, lng: -121.9365 },
+  { id: "forge-garden", name: "The Forge Garden", group: "Outdoors", lat: 37.35245, lng: -121.93936 },
+];
+
+/** The place for an id, or undefined. */
+export function campusPlace(id: string): CampusPlace | undefined {
+  return CAMPUS_PLACES.find((place) => place.id === id);
+}
+
+/** "Benson Memorial Center, Room 105", or the name alone. One rule, used by the form and the server. */
+export function placeLabel(place: CampusPlace, room?: string | null): string {
+  const spot = room?.trim();
+  return spot ? `${place.name}, ${spot}` : place.name;
 }
 
 /** Lab 5: "GOING with anonymity accepted; MAYBE or a string 'true' rejected". */

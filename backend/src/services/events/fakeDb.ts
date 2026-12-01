@@ -12,7 +12,7 @@
  * review and the LiveWhale importer use: findMany (where, orderBy with nulls
  * last on asc as Postgres does, skip, take, include or select), findUnique
  * (including the userId_campusEventId and sourceId_externalId compound
- * keys), findFirst, count, create, update, upsert, and $transaction.
+ * keys), findFirst, count, create, update, upsert, deleteMany, and $transaction.
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -187,6 +187,16 @@ export class EventsFakeDb {
           return structuredClone(row);
         }
         return structuredClone(db.insert(table, create));
+      },
+      deleteMany: async ({ where }: { where?: Where } = {}) => {
+        const gone = rows().filter((r) => matches(r, where));
+        db.tables[table] = rows().filter((r) => !gone.includes(r));
+        // Attendance cascades with its event, as the schema's onDelete does.
+        if (table === "campusEvent") {
+          const ids = new Set(gone.map((r) => r.id));
+          db.tables.attendance = db.tables.attendance.filter((a) => !ids.has(a.campusEventId));
+        }
+        return { count: gone.length };
       },
     };
   }

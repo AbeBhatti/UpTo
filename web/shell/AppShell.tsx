@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { currentUser } from '@/app/(app)/profile/_lib/authApi';
 import styles from './AppShell.module.css';
 import {
   ChatIcon,
@@ -44,6 +45,27 @@ function MapIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+function AdminIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6L12 3Z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+/** Shown to admin accounts only; the server still checks on every admin call. */
+const adminLink = { label: 'Admin', href: '/admin', Icon: AdminIcon };
+
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -51,6 +73,17 @@ function isActive(pathname: string, href: string) {
 export default function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void currentUser().then((res) => {
+      if (live) setIsAdmin(res.ok && res.data.isAdmin);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -97,7 +130,10 @@ export default function AppShell({ children }: AppShellProps) {
         </Link>
 
         <nav className={styles.navigation} aria-label="Main navigation">
-          <div className={styles.linkGroup}>{primaryLinks.map((item) => renderLink(item))}</div>
+          <div className={styles.linkGroup}>
+            {primaryLinks.map((item) => renderLink(item))}
+            {isAdmin ? renderLink(adminLink) : null}
+          </div>
           <div className={styles.lowerGroup}>
             {utilityLinks.map((item) => renderLink(item))}
             <Link
@@ -129,6 +165,7 @@ export default function AppShell({ children }: AppShellProps) {
 
       <nav className={styles.mobileNavigation} aria-label="Mobile navigation">
         {primaryLinks.map((item) => renderLink(item, true))}
+        {isAdmin ? renderLink(adminLink, true) : null}
         <Link
           className={`${styles.navLink} ${styles.mobileLink} ${styles.mobileCreate} ${isActive(pathname, '/create') ? styles.active : ''}`}
           href="/create"

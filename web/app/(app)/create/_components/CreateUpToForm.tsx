@@ -1,21 +1,40 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import type { CreateUpToRequest, UpTo } from "@upto/contracts";
+import {
+  CAMPUS_PLACES,
+  OTHER_PLACE_ID,
+  campusPlace,
+  placeLabel,
+  type CampusPlaceGroup,
+  type CreateUpToRequest,
+  type UpTo,
+} from "@upto/contracts";
 import { Banner, Button, Field, Panel, formStyles as s, type FieldErrors } from "../_shared/form";
 import { UPTO_DESCRIPTION_MAX, descriptionLength, toDescriptionField } from "../_shared/description";
 import { createUpTo } from "../_lib/upToApi";
 import { SharePanel } from "./SharePanel";
 
-type FieldName = "title" | "description" | "scheduledAt" | "location";
+type FieldName = "title" | "description" | "scheduledAt" | "location" | "room";
 
 export interface CreateUpToValues {
   title: string;
   description: string;
   /** `<input type="datetime-local">` value, in the viewer's local time. */
   when: string;
-  location: string;
+  /** A CAMPUS_PLACES id, OTHER_PLACE_ID, or "" before one is picked. */
+  placeId: string;
+  /** Room or spot inside the place; for "Somewhere else", the whole place. */
+  room: string;
 }
+
+/** The dropdown's sections, in this order, each sorted by name. */
+const GROUPS: CampusPlaceGroup[] = ["Academic", "Student life", "Residence halls", "Athletics", "Arts", "Outdoors"];
+const PLACES_BY_GROUP = GROUPS.map((group) => ({
+  group,
+  places: CAMPUS_PLACES.filter((place) => place.group === group).sort((a, b) => a.name.localeCompare(b.name)),
+}));
+const ROOM_MAX = 40;
 
 /** datetime-local wants "YYYY-MM-DDTHH:mm" in local time. */
 export function toLocalInputValue(d: Date) {
@@ -30,7 +49,7 @@ function nextHour(now = new Date()) {
   return d;
 }
 
-const EMPTY: CreateUpToValues = { title: "", description: "", when: "", location: "" };
+const EMPTY: CreateUpToValues = { title: "", description: "", when: "", placeId: "", room: "" };
 
 export function CreateUpToForm({
   initialValues,
@@ -58,7 +77,8 @@ export function CreateUpToForm({
       title: "title",
       description: "description",
       when: "scheduledAt",
-      location: "location",
+      placeId: "location",
+      room: "room",
     };
     setErrors((p) => ({ ...p, [map[k]]: undefined }));
   };
@@ -69,7 +89,12 @@ export function CreateUpToForm({
 
     const local: FieldErrors<FieldName> = {};
     if (!values.title.trim()) local.title = "Give it a title.";
-    if (!values.location.trim()) local.location = "Say where it is.";
+    const other = values.placeId === OTHER_PLACE_ID;
+    const place = other ? undefined : campusPlace(values.placeId);
+    const room = values.room.trim();
+    if (!other && !place) local.location = "Pick a place.";
+    if (other && !room) local.room = "Say where it is.";
+    if (room.length > ROOM_MAX) local.room = `Keep it to ${ROOM_MAX} characters.`;
     const when = values.when ? new Date(values.when) : null;
     if (!when || Number.isNaN(when.getTime())) local.scheduledAt = "Pick a date and time.";
     else if (when.getTime() < Date.now()) local.scheduledAt = "Pick a time that hasn't passed.";
@@ -81,7 +106,10 @@ export function CreateUpToForm({
       title: values.title.trim(),
       description: toDescriptionField(values.description),
       scheduledAt: when.toISOString(),
-      location: values.location.trim(),
+      // The server rebuilds location (and the map pin) from placeId + room; this is the same label.
+      location: place ? placeLabel(place, room) : room,
+      placeId: other ? OTHER_PLACE_ID : values.placeId,
+      ...(place && room ? { room } : {}),
       publish: true,
     };
 
@@ -93,8 +121,9 @@ export function CreateUpToForm({
       onPublished?.(res.data);
       return;
     }
-    const field = res.error.field as FieldName | undefined;
-    if (field && ["title", "description", "scheduledAt", "location"].includes(field)) setErrors({ [field]: res.error.message });
+    const raw = res.error.field;
+    const field: FieldName | undefined = raw === "placeId" ? "location" : (raw as FieldName | undefined);
+    if (field && ["title", "description", "scheduledAt", "location", "room"].includes(field)) setErrors({ [field]: res.error.message });
     else setFormError(res.error.message);
   }
 
@@ -134,17 +163,43 @@ export function CreateUpToForm({
               />
             )}
           </Field>
+        </div>
+
+        <div className={s.row}>
           <Field label="Where" error={errors.location}>
             {(a) => (
-              <input
-                {...a}
-                className={s.input}
-                placeholder="Learning Commons, 3rd floor"
-                value={values.location}
-                onChange={set("location")}
-              />
+              <select {...a} className={s.select} value={values.placeId} onChange={set("placeId")}>
+                <option value="" disabled>
+                  Choose a place on campus
+                </option>
+                {PLACES_BY_GROUP.map(({ group, places }) => (
+                  <optgroup key={group} label={group}>
+                    {places.map((place) => (
+                      <option key={place.id} value={place.id}>
+                        {place.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <optgroup label="Not listed">
+                  <option value={OTHER_PLACE_ID}>Somewhere else…</option>
+                </optgroup>
+              </select>
             )}
           </Field>
+          {values.placeId === OTHER_PLACE_ID ? (
+            <Field label="Where exactly?" hint="It won't get a map pin, but it shows on Discover." error={errors.room}>
+              {(a) => (
+                <input {...a} className={s.input} placeholder="Off campus: Pizza My Heart" maxLength={ROOM_MAX} value={values.room} onChange={set("room")} />
+              )}
+            </Field>
+          ) : (
+            <Field label="Room or spot" hint="Optional." error={errors.room}>
+              {(a) => (
+                <input {...a} className={s.input} placeholder="Room 204, 3rd floor, front lawn…" maxLength={ROOM_MAX} value={values.room} onChange={set("room")} />
+              )}
+            </Field>
+          )}
         </div>
 
         <Field

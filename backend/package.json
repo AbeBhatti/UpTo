@@ -14,7 +14,8 @@
     "sentry:check": "tsx src/services/monitoring/cli.ts",
     "db:migrate": "tsx src/scripts/migrate.ts deploy",
     "db:status": "tsx src/scripts/migrate.ts status",
-    "import:events": "tsx src/services/importer/cli.ts"
+    "import:events": "tsx src/services/importer/cli.ts",
+    "uptos:sync": "tsx src/scripts/sync-uptos.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

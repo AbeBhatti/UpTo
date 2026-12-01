@@ -1,8 +1,13 @@
+import AppShell from "../../shell/AppShell";
 import { AdminConsole } from "./_components/AdminConsole";
 
 export const metadata = { title: "Admin · UpTo" };
 
-/** Outside the (app) shell on purpose: a moderation tool, not a student screen. */
+/** In the app shell, so an admin moves between the console and the student screens in one click. */
 export default function AdminPage() {
-  return <AdminConsole />;
+  return (
+    <AppShell>
+      <AdminConsole />
+    </AppShell>
+  );
 }

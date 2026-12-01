@@ -39,6 +39,12 @@ export interface AuthDb {
 export interface AuthDeps {
   db: AuthDb;
   now: () => Date;
+  /**
+   * Runs before an account is deleted, for rows the cascade cannot reach: the
+   * feed events of the user's Up-Tos (services/uptos/feed.ts) are keyed by
+   * Up-To id, not by a foreign key, so they are removed here.
+   */
+  beforeDeleteAccount?: (userId: string) => Promise<void>;
 }
 
 export interface Reply<T> {
@@ -393,6 +399,7 @@ export async function deleteAccount(deps: AuthDeps, userId: string | null, body:
     return fail(401, "unauthorized", "That password isn't right.", "password");
   }
 
+  await deps.beforeDeleteAccount?.(userId);
   await deps.db.$transaction(async (tx) => {
     const going = await tx.attendance.findMany({
       where: { userId, status: "GOING" },

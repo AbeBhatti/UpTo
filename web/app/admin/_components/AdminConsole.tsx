@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * The Lab 4 Admin actor's console: approve or reject pending events, and a
- * read-only list of reports. Deliberately plain.
+ * The Lab 4 Admin actor's console: approve or reject pending events, remove
+ * live ones, and a read-only list of reports. Deliberately plain.
+ *
+ * Imported events and Up-Tos go live without review, so the pending queue is
+ * usually empty; "Live events" is where an admin takes something down.
  *
  * Event times and sign-up copy are the server's strings (`timeLabel`,
  * `signup.label`), shown verbatim, never recomputed.
@@ -10,7 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ApiResponse, CampusEvent, Report, ReportReason } from "@upto/contracts";
 import { Banner, Button, cx } from "../../(app)/create/_shared/form";
-import { approveEvent, listPendingEvents, listReports, rejectEvent } from "../_lib/adminApi";
+import { approveEvent, listLiveEvents, listPendingEvents, listReports, rejectEvent } from "../_lib/adminApi";
 import { FlyerReader } from "./FlyerReader";
 import s from "../admin.module.css";
 
@@ -44,13 +47,16 @@ function isAccessError(error: ApiError) {
 export function AdminConsole() {
   const [events, setEvents] = useState<Load<CampusEvent[]>>({ kind: "loading" });
   const [reports, setReports] = useState<Load<Report[]>>({ kind: "loading" });
+  const [live, setLive] = useState<Load<CampusEvent[]>>({ kind: "loading" });
 
   const load = useCallback(async () => {
     setEvents({ kind: "loading" });
     setReports({ kind: "loading" });
-    const [e, r] = await Promise.all([listPendingEvents(), listReports()]);
+    setLive({ kind: "loading" });
+    const [e, r, l] = await Promise.all([listPendingEvents(), listReports(), listLiveEvents()]);
     setEvents(e.ok ? { kind: "ready", data: e.data.events } : { kind: "error", error: e.error });
     setReports(r.ok ? { kind: "ready", data: r.data } : { kind: "error", error: r.error });
+    setLive(l.ok ? { kind: "ready", data: l.data } : { kind: "error", error: l.error });
   }, []);
 
   useEffect(() => {
@@ -61,7 +67,7 @@ export function AdminConsole() {
     (events.kind === "error" && isAccessError(events.error)) || (reports.kind === "error" && isAccessError(reports.error));
 
   return (
-    <main className={s.page}>
+    <div className={s.page}>
       <div className={s.top}>
         <h1 className={s.title}>Admin</h1>
         <Button variant="secondary" className={s.small} onClick={() => void load()}>
@@ -76,11 +82,113 @@ export function AdminConsole() {
       ) : (
         <>
           <PendingEvents state={events} onChange={(data) => setEvents({ kind: "ready", data })} />
+          <LiveEvents state={live} onChange={(data) => setLive({ kind: "ready", data })} />
           <FlyerReader />
           <Reports state={reports} />
         </>
       )}
-    </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Everything students can see now, with Remove (a reject) behind a confirm. */
+function LiveEvents({ state, onChange }: { state: Load<CampusEvent[]>; onChange: (events: CampusEvent[]) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState("");
+
+  if (state.kind === "loading") return <Section title="Live events" count="Loading…" />;
+  if (state.kind === "error")
+    return (
+      <Section title="Live events">
+        <Banner tone="danger">{state.error.message}</Banner>
+      </Section>
+    );
+
+  const rows = state.data;
+  const live = rows.filter((e) => e.reviewStatus === "APPROVED").length;
+  const needle = filter.trim().toLowerCase();
+  const shown = needle
+    ? rows.filter((e) => [e.title, e.location, e.organizer, e.source?.label].some((v) => v?.toLowerCase().includes(needle)))
+    : rows;
+
+  async function remove(event: CampusEvent) {
+    setBusy(event.id);
+    setRowErrors((p) => ({ ...p, [event.id]: "" }));
+    const res = await rejectEvent(event.id);
+    setBusy(null);
+    setConfirm(null);
+    if (!res.ok) return setRowErrors((p) => ({ ...p, [event.id]: res.error.message }));
+    onChange(rows.map((e) => (e.id === event.id ? { ...e, ...res.data } : e)));
+  }
+
+  return (
+    <Section title="Live events" count={`${live} in the feed`}>
+      <div className={s.tableWrap}>
+        <div className={s.filterBar}>
+          <input
+            className={s.filterInput}
+            type="search"
+            placeholder="Filter by title, place, organizer or source"
+            aria-label="Filter live events"
+            value={filter}
+            onChange={(ev) => setFilter(ev.target.value)}
+          />
+        </div>
+        {shown.length === 0 ? (
+          <p className={s.empty}>{rows.length === 0 ? "Nothing is live." : "No live events match."}</p>
+        ) : (
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th scope="col">Event</th>
+                <th scope="col">When</th>
+                <th scope="col">Where</th>
+                <th scope="col" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr key={e.id}>
+                  <td>
+                    <div className={s.primaryCell}>
+                      <span>{e.title}</span>
+                      <span className={s.sub}>{[e.organizer, e.source?.label].filter(Boolean).join(" · ") || "No details"}</span>
+                    </div>
+                  </td>
+                  <td className={s.nowrap}>{e.timeLabel}</td>
+                  <td>{e.location}</td>
+                  <td>
+                    <div className={s.rowActions}>
+                      {e.reviewStatus !== "APPROVED" ? (
+                        <span className={cx(s.chip, s.chipOpen)}>Removed</span>
+                      ) : confirm === e.id ? (
+                        <>
+                          <Button variant="secondary" className={s.small} disabled={busy === e.id} onClick={() => setConfirm(null)}>
+                            Cancel
+                          </Button>
+                          <Button className={s.small} busy={busy === e.id} busyLabel="Removing…" onClick={() => void remove(e)}>
+                            Confirm remove
+                          </Button>
+                        </>
+                      ) : (
+                        <Button variant="secondary" className={s.small} disabled={busy !== null} onClick={() => setConfirm(e.id)}>
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                    {rowErrors[e.id] ? <p className={s.rowError}>{rowErrors[e.id]}</p> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </Section>
   );
 }
 

@@ -107,6 +107,8 @@ export const createUpToSchema = z
           error: "Use an email address, or a phone number with 7 to 15 digits.",
         })
         .optional(),
+      placeId: z.string({ error: "Pick a place from the list." }).trim().min(1).max(64).optional(),
+      room: z.string({ error: "Write the room as text." }).trim().max(40, { error: "Keep the room to 40 characters." }).optional(),
       lat: latitude.optional(),
       lng: longitude.optional(),
       publish: z.boolean({ error: "Choose whether to post it now." }).optional(),

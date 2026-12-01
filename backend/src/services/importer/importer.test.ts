@@ -98,7 +98,7 @@ describe("importLiveWhale writes through EventSource", () => {
     db.clock = () => NOW;
   });
 
-  test("[normal] creates one LIVEWHALE source and lands every event as PENDING", async () => {
+  test("[normal] creates one LIVEWHALE source and lands every event as APPROVED", async () => {
     const result = await importLiveWhale(importer, LIVEWHALE_FEED_URL, captured, NOW);
     assert.deepEqual([result.created, result.updated, result.skipped.length], [20, 0, 0]);
     assert.equal(result.createdTitles.length, 20, "the CLI logs what each run added");
@@ -106,7 +106,7 @@ describe("importLiveWhale writes through EventSource", () => {
     const source = db.tables.eventSource[0]!;
     assert.deepEqual([source.type, source.url, source.label], ["LIVEWHALE", LIVEWHALE_FEED_URL, "SCU's events calendar"]);
     assert.equal(source.lastRunAt.toISOString(), NOW.toISOString());
-    assert.ok(db.tables.campusEvent.every((event) => event.reviewStatus === "PENDING" && event.sourceId === source.id));
+    assert.ok(db.tables.campusEvent.every((event) => event.reviewStatus === "APPROVED" && event.sourceId === source.id));
   });
 
   test("[edge] re-importing updates rows instead of duplicating, and keeps review status and RSVPs", async () => {

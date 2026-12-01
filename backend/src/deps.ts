@@ -10,6 +10,7 @@ import type { VerificationDeps } from "./controllers/studentVerification.control
 import type { AdminRouteDeps } from "./routes/admin.route.js";
 import { currentUserId, startSession } from "./routes/auth.route.js";
 import { withConnectionLimit } from "./dbUrl.js";
+import { createUpToFeed, type FeedDb } from "./services/uptos/feed.js";
 import { shareBaseUrlFromEnv } from "./services/uptos/slug.js";
 import { createMailer, emailConfigured, verificationCodeEmail } from "./services/email/mailer.js";
 import type { PasswordResetDeps } from "./controllers/auth.controller.js";
@@ -75,10 +76,17 @@ export function createRealDeps(): AppDeps {
     },
   }) as AuthDb & VerificationDb & EventsDb & UpTosDb & ReportsDb & DropsDb & ChatDb & AdminDb & NotificationsDb;
 
+  // Published Up-Tos are also CampusEvents: one feed for Home, Discover and the Map.
+  const feed = createUpToFeed(sharedDb as unknown as FeedDb & EventsDb);
+
   return {
     auth: {
       db: sharedDb,
       now,
+      beforeDeleteAccount: async (userId: string) => {
+        const mine = await getPrisma().upTo.findMany({ where: { creatorId: userId }, select: { id: true } });
+        await feed.remove(mine.map((upTo) => upTo.id));
+      },
       sendEmail,
       webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
     } as PasswordResetDeps,
@@ -97,7 +105,7 @@ export function createRealDeps(): AppDeps {
       startSession: (response, userId) => startSession(response, userId, now()),
     } as VerificationRouteDeps,
     events: { db: sharedDb, now, currentUserId: sessionUserId } as EventsRouteDeps,
-    uptos: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as UpTosRouteDeps,
+    uptos: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv(), feed } as UpTosRouteDeps,
     drops: { db: sharedDb, now, currentUserId: sessionUserId } as DropsRouteDeps,
     chat: { db: sharedDb, now, currentUserId: sessionUserId } as ChatRouteDeps,
     admin: {

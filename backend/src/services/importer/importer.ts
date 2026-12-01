@@ -7,9 +7,10 @@ import { LIVEWHALE_LABEL, parseLiveWhale, type ImportedEvent, type LiveWhaleResp
  *
  * Re-running is safe. Events are keyed on (sourceId, externalId), which the
  * schema makes unique, so a second import updates rows instead of adding
- * them. A NEW event lands as PENDING and goes through the admin queue. An
+ * them. A NEW event lands APPROVED, straight in the feed (auto-approve, so the
+ * demo shows imports live); admins can still reject it from the console. An
  * existing event keeps its reviewStatus and goingCount, so re-importing never
- * puts approved events back in the queue or loses RSVPs.
+ * brings back a rejected event or loses RSVPs.
  *
  * Not handled yet: an event canceled after it was imported is skipped by the
  * parse, so its row stays as it was. Taking those down is a follow-up.
@@ -36,7 +37,7 @@ export interface ImporterDb {
       where: { sourceId_externalId: { sourceId: string; externalId: string } };
       select: { id: true };
     }): Promise<{ id: string } | null>;
-    create(args: { data: EventColumns & { sourceId: string; externalId: string; reviewStatus: "PENDING" } }): Promise<unknown>;
+    create(args: { data: EventColumns & { sourceId: string; externalId: string; reviewStatus: "APPROVED" } }): Promise<unknown>;
     update(args: { where: { id: string }; data: EventColumns }): Promise<unknown>;
   };
 }
@@ -68,7 +69,7 @@ export async function importLiveWhale(db: ImporterDb, feedUrl: string, response:
       await db.campusEvent.update({ where: { id: existing.id }, data: columns });
       updated += 1;
     } else {
-      await db.campusEvent.create({ data: { ...columns, sourceId: source.id, externalId, reviewStatus: "PENDING" } });
+      await db.campusEvent.create({ data: { ...columns, sourceId: source.id, externalId, reviewStatus: "APPROVED" } });
       created += 1;
       createdTitles.push(columns.title);
     }

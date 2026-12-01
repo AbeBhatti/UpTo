@@ -6,7 +6,8 @@
  *   npm run import:events                                  # from backend/
  *   npm run import:events -- --file saved.json             # a saved response instead of fetching
  *
- * New events land PENDING and wait in the admin queue. Re-running is safe:
+ * New events land APPROVED and show in the feed right away; admins can still
+ * reject them. Re-running is safe:
  * rows are matched on (source, externalId), so a second run updates instead
  * of duplicating and keeps each event's review status and going count.
  *
@@ -85,7 +86,7 @@ async function main(): Promise<number> {
   try {
     const result = await importLiveWhale(prisma as unknown as ImporterDb, feedUrl, response, new Date());
     log(
-      `Done in ${((Date.now() - started) / 1000).toFixed(1)} s: ${result.created} new (PENDING, in the admin queue), ` +
+      `Done in ${((Date.now() - started) / 1000).toFixed(1)} s: ${result.created} new (APPROVED, in the feed), ` +
         `${result.updated} updated, ${result.skipped.length} skipped.`,
     );
     for (const title of result.createdTitles) log(`  new: ${title}`);

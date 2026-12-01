@@ -34,6 +34,7 @@ import type {
   SendCodeResponse,
   UpTo,
 } from "@upto/contracts";
+import { OTHER_PLACE_ID, campusPlace, placeLabel } from "@upto/contracts";
 import { DROPS, EVENTS, ME, NOW, PEOPLE, ROOMS, UPTOS } from "@upto/fixtures";
 import { UPTO_DESCRIPTION_MAX, codePointLength, toDescriptionField } from "./description";
 
@@ -328,8 +329,17 @@ function handle(key: RouteKey, path: string, body: Body): ApiResponse<unknown> {
     }
 
     case "createUpTo": {
-      const bad = strict(body, ["title", "description", "scheduledAt", "location", "lat", "lng", "publish"]);
+      const bad = strict(body, ["title", "description", "scheduledAt", "location", "placeId", "room", "lat", "lng", "publish"]);
       if (bad) return fail("invalid_request", bad);
+      // Same rule as the server: a listed place sets the label and the pin.
+      const placeId = typeof body.placeId === "string" ? body.placeId : undefined;
+      const place = placeId && placeId !== OTHER_PLACE_ID ? campusPlace(placeId) : undefined;
+      if (placeId && placeId !== OTHER_PLACE_ID && !place) return fail("invalid_request", "Pick a place from the list.", "placeId");
+      if (place) {
+        body.location = placeLabel(place, typeof body.room === "string" ? body.room : undefined);
+        body.lat = place.lat;
+        body.lng = place.lng;
+      }
       const title = String(body.title ?? "").trim();
       if (!title) return fail("invalid_request", "Give it a title.", "title");
       const location = String(body.location ?? "").trim();

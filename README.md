@@ -175,7 +175,8 @@ response is `{ ok: true, data }` or `{ ok: false, error: { code, message, field?
 Events are also imported from SCU's LiveWhale calendar with
 `npm run import:events -w backend` (reads the root `.env`; `-- --file saved.json`
 imports a saved response). Production runs it on a schedule as a Render Cron
-Job. Imported events arrive pending review; re-running updates rows and keeps
+Job. Imported events arrive approved and show in the feed right away (admins
+can still reject them); re-running updates rows and keeps
 their review status and going count. Exit codes: 0 imported, 1 import failed,
 2 configuration (no `DATABASE_URL`, bad arguments), 3 calendar unreachable.
 

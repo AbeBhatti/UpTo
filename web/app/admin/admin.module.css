@@ -2,7 +2,6 @@
    Tokens only — no hex, no raw pixels. */
 
 .page {
-  min-height: 100vh;
   display: flex;
   flex-direction: column;
   gap: var(--up-space-s32);
@@ -188,4 +187,32 @@
   block-size: 0;
   opacity: 0;
   overflow: hidden;
+}
+
+/* Live events: the filter above the Remove list. */
+.filterBar {
+  padding: var(--up-space-s12);
+  border-bottom: var(--up-stroke-hairline) solid var(--up-border);
+}
+
+.filterInput {
+  width: 100%;
+  min-height: var(--up-size-tap-target);
+  padding: var(--up-space-s12) var(--up-space-s16);
+  background: var(--up-surface-inset);
+  color: var(--up-text);
+  border: var(--up-stroke-hairline) solid var(--up-border);
+  border-radius: var(--up-radius-control);
+  font: inherit;
+  font-size: var(--up-type-body-size);
+  outline: none;
+}
+
+.filterInput::placeholder {
+  color: var(--up-text-tertiary);
+}
+
+.filterInput:focus-visible {
+  border-color: var(--up-primary);
+  box-shadow: 0 0 0 var(--up-space-s4) var(--up-primary-ring);
 }
