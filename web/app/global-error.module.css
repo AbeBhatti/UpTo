@@ -1,0 +1,34 @@
+/* Last-resort error screen (WO-8): shown when the root layout itself fails. Tokens only. */
+
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--up-space-s16);
+  padding: var(--up-space-gutter);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--up-type-title1-size);
+}
+
+.body {
+  margin: 0;
+  color: var(--up-text-secondary);
+  font-size: var(--up-type-body-size);
+}
+
+.retry {
+  padding: var(--up-space-s12) var(--up-space-s24);
+  border: none;
+  border-radius: var(--up-radius-pill);
+  background: var(--up-primary);
+  color: var(--up-on-primary);
+  font: inherit;
+  font-size: var(--up-type-body-size);
+  cursor: pointer;
+}

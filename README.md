@@ -37,18 +37,17 @@ docs/                 PROJECT.md, the lab PDFs, reference screenshots
 - Node 20.12 or newer (the servers use `process.loadEnvFile`) and npm 10+
 - A PostgreSQL database. The team uses Supabase; any Postgres works.
 
-> **Linux and Windows: use `npm install`, not `npm ci`.** `package-lock.json`
-> was generated on macOS and lists only the macOS builds of platform-specific
-> packages (TypeScript's native compiler, esbuild, sharp). On Linux or Windows,
-> `npm ci` installs exactly that list, and tools then fail with an unresolved
-> platform package; for example `tsc` fails on Linux with
-> `Unable to resolve @typescript/typescript-linux-x64`. `npm install` resolves
-> the right builds for your machine.
+> `package-lock.json` lists every platform's build of the platform-specific
+> packages (TypeScript's native compiler, esbuild, sharp, Next's compiler), so
+> `npm ci` and `npm install` both work on macOS, Linux and Windows. CI
+> (`.github/workflows/ci.yml`) runs `npm ci` on Linux on every push. If you
+> add a dependency on a Mac and CI then fails on a missing `-linux-x64`
+> package, see the WO-19 commit for how the lockfile was repaired.
 
 ### 1. Install and configure
 
 ```bash
-npm install                      # every workspace (macOS: npm ci also works)
+npm install                      # every workspace (npm ci also works)
 cp .env.example .env             # at the REPO ROOT, not backend/
 ```
 
@@ -57,7 +56,8 @@ in `server.ts` and the web app in `next.config.ts`.
 
 | Variable | What it is |
 | --- | --- |
-| `DATABASE_URL` | Postgres URL. For Supabase, the session pooler (port 5432). Required: the backend refuses to start without it. |
+| `DATABASE_URL` | Postgres URL the app uses. For Supabase, the transaction pooler (port 6543, `?pgbouncer=true`); the backend's pool is 20 there and 5 on any other URL. Required: the backend refuses to start without it. |
+| `DIRECT_URL` | For migrations only: Supabase's session pooler (port 5432). The transaction pooler cannot run migrations. Not needed if `DATABASE_URL` is already a session or local URL. |
 | `SESSION_SECRET` | Signs session cookies. Required in production; in development an insecure default is used if empty. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. |
 | `PORT` | Backend port, default 4000. |
 | `WEB_ORIGIN` | The web app's origin, e.g. `http://localhost:3000`. Used for CORS and as the origin of Up-To share links; unset, share links point at `https://up-to.co`. |
@@ -75,7 +75,7 @@ The Prisma commands read `DATABASE_URL` from the environment, so load the root
 cd backend
 set -a && . ../.env && set +a
 
-npx prisma migrate deploy        # applies prisma/migrations (schema + the Report check constraint)
+npm run db:migrate               # prisma migrate deploy, through DIRECT_URL (schema + the Report check constraint)
 npx prisma generate              # the Prisma client; rerun after every npm install / npm ci
 SEED_PASSWORD=choose-a-password npx tsx prisma/seed.ts
 ```
@@ -130,6 +130,12 @@ npx tsx --test lab-tests/*.test.ts lab-tests/extra/*.test.ts src/routes/*.test.t
 
 The tests use in-memory fake databases, so they need no database and no `.env`.
 
+## Deploying
+
+The backend runs on Render (`render.yaml`, with the importer and reminder cron
+jobs) and the web app on Vercel. Every environment variable, the costs, backups
+and the dashboard steps are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## What's built
 
 ### Screens
@@ -163,12 +169,15 @@ response is `{ ok: true, data }` or `{ ok: false, error: { code, message, field?
 | Up-Tos and polls | `POST /uptos`, `GET /uptos/:id`, `GET /u/:slug`, `POST /uptos/:id/rsvp`, `/uptos/:id/poll`, `/uptos/:id/poll/respond`, `/uptos/:id/report` |
 | Drops | `GET /drops`, `POST /drops`, `/drops/:id/vote`, `/drops/:id/report`, `/drops/rules-agreement` |
 | Chat | `GET`/`POST /chat/rooms`, `PATCH /chat/rooms/:id`, `POST /chat/rooms/:id/members`, `GET`/`POST /chat/rooms/:id/messages`, `POST /chat/rooms/:id/mute`, `POST /chat/messages/:id/report` |
-| Admin | `GET /admin/events/pending`, `POST /admin/events/:id/approve`, `/admin/events/:id/reject`, `GET /admin/reports` |
-| Not implemented (501) | `GET /sources`, `POST /admin/flyer`, `GET /notifications` |
+| Admin | `GET /admin/events/pending`, `POST /admin/events/:id/approve`, `/admin/events/:id/reject`, `GET /admin/reports`, `POST /admin/flyer` (Gemini draft) |
+| Not implemented (501) | `GET /sources` |
 
-Events are also imported from SCU's LiveWhale calendar by hand:
-`npx tsx src/services/importer/cli.ts` (from `backend/`, with the `.env` loaded).
-Imported events arrive pending review.
+Events are also imported from SCU's LiveWhale calendar with
+`npm run import:events -w backend` (reads the root `.env`; `-- --file saved.json`
+imports a saved response). Production runs it on a schedule as a Render Cron
+Job. Imported events arrive pending review; re-running updates rows and keeps
+their review status and going count. Exit codes: 0 imported, 1 import failed,
+2 configuration (no `DATABASE_URL`, bad arguments), 3 calendar unreachable.
 
 ### Tests: 224, all passing
 
@@ -240,19 +249,22 @@ every node covered by a test.
 ## Known limitations
 
 - **Cut deliberately this week:** the Map screen, sockets (chat is REST with
-  refresh), Gemini flyer reading, the scheduled importer (it runs by hand), and
-  notifications.
-- **Still 501:** `GET /sources`, `POST /admin/flyer`, `GET /notifications`.
+  refresh) and notifications. (Gemini flyer reading and a schedulable importer
+  have since landed: WO-15, WO-7.)
+- **Still 501:** `GET /sources`. `POST /admin/flyer` needs `GEMINI_API_KEY` (503 without it) and returns a draft only: saving it as a pending event needs a create route in `packages/contracts`.
 - **`UpTo.contact`** is stored and validated, but `packages/contracts` does not
   include it yet, so the API does not return it and the share page cannot show it.
 - **Chat message reports** are stored but do not appear in the admin reports
   queue, which lists drop and Up-To reports.
-- **Speed:** Home takes about 1.1 s on a warm server, since it loads three event
-  windows against a remote database. The backend's Prisma pool is capped at 5
-  connections because Supabase's session pooler allows only 15 clients across
-  everyone sharing the project; set `connection_limit` in `DATABASE_URL` to change it.
+- **Speed:** each Home load is three `GET /events`, each about 8 queries, so
+  speed is mostly round trips to the database. From a laptop in California to
+  Supabase us-east-1 (about 80 ms a round trip), 20 students opening Home at
+  once took 5 to 8 s with the old pool of 5; with the backend in the same
+  region (about 2 ms), it is under 0.3 s. Run the backend next to the database,
+  on the transaction pooler (pool of 20). Measure with
+  `API_URL=... npx tsx src/scripts/load-home.ts` from `backend/`; set
+  `connection_limit` in `DATABASE_URL` to override the pool size.
 - **Sessions across hosts:** Home and Discover render on the Next server and
   forward the visitor's session cookie to the API. That works while the web app
   and the API share a host (as `localhost:3000` and `localhost:4000` do); a
   deployment on separate domains needs another approach.
-- **Platform lockfile:** see the Linux and Windows warning under Prerequisites.

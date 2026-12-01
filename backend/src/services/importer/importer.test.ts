@@ -101,6 +101,7 @@ describe("importLiveWhale writes through EventSource", () => {
   test("[normal] creates one LIVEWHALE source and lands every event as PENDING", async () => {
     const result = await importLiveWhale(importer, LIVEWHALE_FEED_URL, captured, NOW);
     assert.deepEqual([result.created, result.updated, result.skipped.length], [20, 0, 0]);
+    assert.equal(result.createdTitles.length, 20, "the CLI logs what each run added");
     assert.equal(db.tables.eventSource.length, 1);
     const source = db.tables.eventSource[0]!;
     assert.deepEqual([source.type, source.url, source.label], ["LIVEWHALE", LIVEWHALE_FEED_URL, "SCU's events calendar"]);

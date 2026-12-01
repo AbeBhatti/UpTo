@@ -137,6 +137,7 @@ const ADMIN_ROUTES: Array<[string, string]> = [
   ["POST", "/admin/events/evt_pending_1/approve"],
   ["POST", "/admin/events/evt_pending_1/reject"],
   ["GET", "/admin/reports"],
+  ["POST", "/admin/flyer"],
 ];
 
 // ---------------------------------------------------------------------------
@@ -161,9 +162,16 @@ describe("admin access", () => {
     assert.equal(eventsDb.tables.campusEvent.find((e) => e.id === "evt_pending_1")!.reviewStatus, "PENDING");
   });
 
-  test("[normal] POST /admin/flyer is not handled by the admin router, so app.ts keeps its 501 stub", async () => {
-    const reply = await post("/admin/flyer", {}, ADMIN.id);
-    assert.equal(reply.status, 404); // no stub loop in this test app; in app.ts the 501 stub answers
+  test("[edge] POST /admin/flyer without GEMINI_API_KEY tells the admin it is not set up, rather than a bare 501", async () => {
+    const response = await fetch(`${baseUrl}/admin/flyer`, {
+      method: "POST",
+      headers: { "content-type": "image/png", "x-user-id": ADMIN.id },
+      body: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.error.code, "server_error");
+    assert.match(body.error.message, /GEMINI_API_KEY/);
   });
 });
 

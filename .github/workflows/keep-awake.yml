@@ -1,0 +1,37 @@
+# Keeps Supabase's free project from pausing (WO-10). Supabase pauses after
+# about a week without database activity, so this makes one real query a day
+# through the API. /health is not enough: it never touches the database.
+#
+# Not needed while the Render cron jobs run (the reminders job queries every
+# 10 minutes). Does nothing until the repository variable BACKEND_URL is set
+# (Settings > Secrets and variables > Actions > Variables), e.g.
+# https://upto-backend.onrender.com. No secrets: it is a public read.
+#
+# GitHub disables scheduled workflows in a repo with no commits for 60 days,
+# which is exactly a long break: re-enable it from the Actions tab if so.
+name: Keep database awake
+
+on:
+  schedule:
+    - cron: "17 15 * * *" # daily, 7:17 a.m. Pacific (8:17 during daylight time)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query the events feed
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -z "$BACKEND_URL" ]; then
+            echo "::notice::BACKEND_URL is not set; nothing to ping."
+            exit 0
+          fi
+          # A free Render service may be asleep; allow it a minute to wake.
+          curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 10 \
+            "${BACKEND_URL%/}/events?when=week&limit=1" -o /dev/null
+          echo "Database queried through ${BACKEND_URL%/}/events"

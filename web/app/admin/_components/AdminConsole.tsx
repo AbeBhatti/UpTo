@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ApiResponse, CampusEvent, Report, ReportReason } from "@upto/contracts";
 import { Banner, Button, cx } from "../../(app)/create/_shared/form";
 import { approveEvent, listPendingEvents, listReports, rejectEvent } from "../_lib/adminApi";
+import { FlyerReader } from "./FlyerReader";
 import s from "../admin.module.css";
 
 type ApiError = Extract<ApiResponse<never>, { ok: false }>["error"];
@@ -75,6 +76,7 @@ export function AdminConsole() {
       ) : (
         <>
           <PendingEvents state={events} onChange={(data) => setEvents({ kind: "ready", data })} />
+          <FlyerReader />
           <Reports state={reports} />
         </>
       )}

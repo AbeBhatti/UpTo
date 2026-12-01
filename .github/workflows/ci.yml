@@ -1,0 +1,56 @@
+# Runs the graded suites, the rest of the backend tests, the typecheck and the
+# web build on every push and pull request. No secrets and no database: every
+# test runs against the in-memory fakes, and `prisma generate` only reads the
+# schema.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # The lockfile lists every platform's optional binaries (esbuild, sharp,
+      # typescript, next/swc), so a clean install works on Linux as well as macOS.
+      - name: Install
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema backend/prisma/schema.prisma
+
+      - name: Lab 5 tests (52)
+        working-directory: backend
+        run: npx tsx --test --test-reporter=spec lab-tests/*.test.ts
+
+      - name: Verification tests (46)
+        working-directory: backend
+        run: npx tsx --test --test-reporter=spec src/routes/studentVerification.route.test.ts
+
+      - name: Rest of the backend suite
+        working-directory: backend
+        run: npx tsx --test --test-reporter=spec $(find lab-tests/extra src -name '*.test.ts' ! -name 'studentVerification.route.test.ts' | sort)
+
+      - name: Typecheck backend
+        working-directory: backend
+        run: npx tsc --noEmit
+
+      - name: Build web
+        working-directory: web
+        run: npx next build

@@ -9,12 +9,14 @@ import type { UpTosDeps } from "./controllers/uptos.controller.js";
 import type { VerificationDeps } from "./controllers/studentVerification.controller.js";
 import type { AdminRouteDeps } from "./routes/admin.route.js";
 import { currentUserId, startSession } from "./routes/auth.route.js";
+import { withConnectionLimit } from "./dbUrl.js";
 import { shareBaseUrlFromEnv } from "./services/uptos/slug.js";
 import { createMailer, emailConfigured, verificationCodeEmail } from "./services/email/mailer.js";
 import type { PasswordResetDeps } from "./controllers/auth.controller.js";
 import type { ChatRouteDeps } from "./routes/chat.route.js";
 import type { NotificationsRouteDeps } from "./routes/notifications.route.js";
 import { vapidFromEnv } from "./services/notifications/push.js";
+import { geminiFlyerReaderFromEnv } from "./services/flyer/gemini.js";
 import type { NotificationsDb } from "./services/notifications/db.js";
 import type { DropsRouteDeps } from "./routes/drops.route.js";
 import type { EventsRouteDeps } from "./routes/events.route.js";
@@ -41,19 +43,7 @@ export interface AppDeps {
 
 let prisma: PrismaClient | undefined;
 
-/**
- * Prisma's default pool is CPUs x 2 + 1 connections (21 on a 10-core laptop),
- * but Supabase's session pooler allows 15 clients in total, shared by every
- * backend, seed and CLI pointed at the project. Over the limit, queries fail
- * with EMAXCONNSESSION. So the pool is capped at DEFAULT_CONNECTION_LIMIT
- * unless DATABASE_URL already sets connection_limit.
- */
-export const DEFAULT_CONNECTION_LIMIT = 5;
-
-export function withConnectionLimit(url: string | undefined): string | undefined {
-  if (!url || /[?&]connection_limit=/.test(url)) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}connection_limit=${DEFAULT_CONNECTION_LIMIT}`;
-}
+export { DEFAULT_CONNECTION_LIMIT, TRANSACTION_POOLER_CONNECTION_LIMIT, isTransactionPooler, withConnectionLimit } from "./dbUrl.js";
 
 function getPrisma(): PrismaClient {
   if (!prisma) {
@@ -110,7 +100,13 @@ export function createRealDeps(): AppDeps {
     uptos: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as UpTosRouteDeps,
     drops: { db: sharedDb, now, currentUserId: sessionUserId } as DropsRouteDeps,
     chat: { db: sharedDb, now, currentUserId: sessionUserId } as ChatRouteDeps,
-    admin: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as AdminRouteDeps,
+    admin: {
+      db: sharedDb,
+      now,
+      currentUserId: sessionUserId,
+      shareBaseUrl: shareBaseUrlFromEnv(),
+      readFlyer: geminiFlyerReaderFromEnv(),
+    } as AdminRouteDeps,
     notifications: {
       db: sharedDb,
       now,

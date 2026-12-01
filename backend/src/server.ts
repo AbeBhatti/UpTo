@@ -1,6 +1,7 @@
 import { createApp } from "./app.js";
 import { createRealDeps, disconnectPrisma } from "./deps.js";
 import { attachChatSocket } from "./services/chat/live.js";
+import { flushMonitoring, initMonitoring } from "./services/monitoring/sentry.js";
 
 // The repo-root .env (README: `cp .env.example .env`). An explicit path,
 // because `npm run dev -w backend` runs from backend/, where there is none.
@@ -16,6 +17,9 @@ try {
 if (!process.env.DATABASE_URL) {
   throw new Error("Set DATABASE_URL first (copy .env.example to .env at the repo root).");
 }
+
+// Sentry, when SENTRY_DSN is set; otherwise errors only go to this log.
+if (initMonitoring()) console.log("Error monitoring on (Sentry)");
 
 const port = Number(process.env.PORT ?? 4000);
 const deps = createRealDeps();
@@ -55,6 +59,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
   } catch (error) {
     console.error("Error closing backend server", error);
   }
+  await flushMonitoring();
   try {
     await disconnectPrisma();
   } catch (disconnectError) {
