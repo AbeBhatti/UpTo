@@ -93,7 +93,8 @@ const PASSWORD = "correct-horse";
 
 const app = express();
 app.use(express.json());
-app.use(authRouter({ db, now }));
+// Password reset is not under test here; it only needs a mailer and an origin.
+app.use(authRouter({ db, now, sendEmail: async () => undefined, webOrigin: "http://localhost:3000" }));
 
 let server: Server;
 let baseUrl: string;

@@ -34,7 +34,7 @@ function usersDb(rows: UserRow[]): AuthDb {
     if (Array.isArray(where.OR)) return where.OR.some((clause) => matches(row, clause as Record<string, unknown>));
     return Object.entries(where).every(([key, value]) => row[key as keyof UserRow] === value);
   };
-  return {
+  const db: AuthDb = {
     user: {
       findUnique: async ({ where }) => rows.find((row) => row.id === where.id) ?? null,
       findFirst: async ({ where }) => rows.find((row) => matches(row, where)) ?? null,
@@ -45,8 +45,13 @@ function usersDb(rows: UserRow[]): AuthDb {
         Object.assign(row, data);
         return row;
       },
+      delete: async () => { throw new Error("not used"); },
     },
+    attendance: { findMany: async () => [], count: async () => 0 },
+    campusEvent: { update: async () => null },
+    $transaction: async (fn) => fn(db),
   };
+  return db;
 }
 
 const emptyDb = new Proxy({}, {
