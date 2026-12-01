@@ -149,3 +149,43 @@
   font-size: var(--up-type-footnote-size);
   color: var(--up-text-secondary);
 }
+
+/* Read a flyer (WO-15) */
+
+.flyerPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--up-space-s16);
+  max-width: var(--up-size-readable-width);
+  padding: var(--up-space-s16);
+  border: var(--up-stroke-hairline) solid var(--up-border);
+  border-radius: var(--up-radius-card);
+  background: var(--up-surface-sheet);
+}
+
+.flyerPick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--up-size-tap-target);
+  padding: var(--up-space-s12) var(--up-space-s16);
+  border: var(--up-stroke-hairline) dashed var(--up-border);
+  border-radius: var(--up-radius-control);
+  color: var(--up-text-secondary);
+  font-size: var(--up-type-body-size);
+  cursor: pointer;
+}
+
+.flyerPick:focus-within {
+  border-color: var(--up-primary);
+}
+
+/* Visually hidden but still focusable; the label is the visible control. */
+.flyerInput {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+}

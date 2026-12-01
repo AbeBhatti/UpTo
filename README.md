@@ -242,7 +242,7 @@ every node covered by a test.
 - **Cut deliberately this week:** the Map screen, sockets (chat is REST with
   refresh), Gemini flyer reading, the scheduled importer (it runs by hand), and
   notifications.
-- **Still 501:** `GET /sources`, `POST /admin/flyer`, `GET /notifications`.
+- **Still 501:** `GET /sources`. `POST /admin/flyer` needs `GEMINI_API_KEY` (503 without it) and returns a draft only: saving it as a pending event needs a create route in `packages/contracts`.
 - **`UpTo.contact`** is stored and validated, but `packages/contracts` does not
   include it yet, so the API does not return it and the share page cannot show it.
 - **Chat message reports** are stored but do not appear in the admin reports

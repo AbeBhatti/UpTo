@@ -1,11 +1,13 @@
 import { ROUTES } from "@upto/contracts";
-import { Router, type Request, type Response } from "express";
+import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import {
   approveEvent,
   isAdmin,
   listReports,
+  MAX_FLYER_BYTES,
   pendingEvents,
   rejectEvent,
+  uploadFlyer,
   type AdminDeps,
   type Reply,
 } from "../controllers/admin.controller.js";
@@ -16,7 +18,8 @@ import {
  * Session handling is injected through `currentUserId`, as for the other
  * routers.
  *
- * POST /admin/flyer is not registered, so it keeps its 501 stub.
+ * POST /admin/flyer takes the raw image as the body (Content-Type image/*),
+ * parsed here rather than by the app-wide JSON parser, which ignores it.
  */
 export interface AdminRouteDeps extends AdminDeps {
   currentUserId: (request: Request) => string | null;
@@ -60,6 +63,31 @@ export function adminRouter(deps: AdminRouteDeps): Router {
   router.post(pathOf(ROUTES.rejectEvent), async (request, response) => {
     const adminId = await asAdmin(request, response);
     if (adminId) send(response, await rejectEvent(deps, adminId, param(request, "id")));
+  });
+
+  // Too large an image is a clear 413, not a 500 from the error handler.
+  const imageBody = express.raw({ type: "image/*", limit: MAX_FLYER_BYTES });
+  const flyerBody: RequestHandler = (request, response, next) => {
+    imageBody(request, response, (error?: unknown) => {
+      if (!error) return next();
+      const tooLarge = typeof error === "object" && error !== null && "type" in error && error.type === "entity.too.large";
+      response.status(tooLarge ? 413 : 400).json({
+        ok: false,
+        error: {
+          code: "invalid_request",
+          message: tooLarge ? "That image is over 5 MB. Use a smaller photo of the flyer." : "Couldn't read the uploaded image.",
+          field: "image",
+        },
+      });
+    });
+  };
+
+  router.post(pathOf(ROUTES.uploadFlyer), async (request, response, next) => {
+    const adminId = await asAdmin(request, response);
+    if (adminId) flyerBody(request, response, next);
+  }, async (request, response) => {
+    const image = Buffer.isBuffer(request.body) ? request.body : undefined;
+    send(response, await uploadFlyer(deps, image, request.headers["content-type"]));
   });
 
   router.get(pathOf(ROUTES.listReports), async (request, response) => {

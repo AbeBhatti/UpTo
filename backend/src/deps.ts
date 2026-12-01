@@ -16,6 +16,7 @@ import type { PasswordResetDeps } from "./controllers/auth.controller.js";
 import type { ChatRouteDeps } from "./routes/chat.route.js";
 import type { NotificationsRouteDeps } from "./routes/notifications.route.js";
 import { vapidFromEnv } from "./services/notifications/push.js";
+import { geminiFlyerReaderFromEnv } from "./services/flyer/gemini.js";
 import type { NotificationsDb } from "./services/notifications/db.js";
 import type { DropsRouteDeps } from "./routes/drops.route.js";
 import type { EventsRouteDeps } from "./routes/events.route.js";
@@ -99,7 +100,13 @@ export function createRealDeps(): AppDeps {
     uptos: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as UpTosRouteDeps,
     drops: { db: sharedDb, now, currentUserId: sessionUserId } as DropsRouteDeps,
     chat: { db: sharedDb, now, currentUserId: sessionUserId } as ChatRouteDeps,
-    admin: { db: sharedDb, now, currentUserId: sessionUserId, shareBaseUrl: shareBaseUrlFromEnv() } as AdminRouteDeps,
+    admin: {
+      db: sharedDb,
+      now,
+      currentUserId: sessionUserId,
+      shareBaseUrl: shareBaseUrlFromEnv(),
+      readFlyer: geminiFlyerReaderFromEnv(),
+    } as AdminRouteDeps,
     notifications: {
       db: sharedDb,
       now,
