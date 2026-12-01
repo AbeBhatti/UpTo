@@ -11,7 +11,9 @@
     "prisma:validate": "prisma validate --schema prisma/schema.prisma",
     "test:lab": "tsx --test --test-reporter=spec lab-tests/*.test.ts",
     "notify:reminders": "tsx src/services/notifications/cli.ts",
-    "sentry:check": "tsx src/services/monitoring/cli.ts"
+    "sentry:check": "tsx src/services/monitoring/cli.ts",
+    "db:migrate": "tsx src/scripts/migrate.ts deploy",
+    "db:status": "tsx src/scripts/migrate.ts status"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
